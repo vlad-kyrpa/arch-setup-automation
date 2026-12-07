@@ -37,6 +37,7 @@ packages:
   - redshift
   - easyeffects
   - btop
+  - fastfetch
   - brightnessctl
   - baobab
   - evince
