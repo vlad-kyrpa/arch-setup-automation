@@ -190,6 +190,27 @@ def configure_xfce(config):
     return None
 
 
+HELPER_DIRS = [Path('/usr/share/xfce4/helpers'), HOME / '.local/share/xfce4/helpers']
+
+
+def configure_default_apps(config):
+    """Set XFCE preferred applications in helpers.rc, keeping other entries."""
+    apps = config['default_apps']
+    for category, helper in apps.items():
+        if not any((directory / f'{helper}.desktop').is_file() for directory in HELPER_DIRS):
+            available = sorted({path.stem for directory in HELPER_DIRS if directory.is_dir()
+                                for path in directory.glob('*.desktop')})
+            raise RuntimeError(f"{category}: XFCE helper {helper!r} not found. "
+                               f"Available: {', '.join(available) or 'none'}")
+    path = HOME / '.config/xfce4/helpers.rc'
+    lines = path.read_text(encoding='utf-8').splitlines() if path.exists() else []
+    kept = [line for line in lines if line.split('=', 1)[0].strip() not in apps]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('\n'.join(kept + [f'{key}={value}' for key, value in apps.items()]) + '\n',
+                    encoding='utf-8')
+    note(f'Wrote {path}')
+
+
 # Shortcut section in config -> base property in the xfce4-keyboard-shortcuts channel.
 SHORTCUT_BASES = {
     'commands': '/commands/custom',
@@ -249,6 +270,7 @@ JOBS = [
     ('aur_packages', 'Install AUR packages', install_aur_packages, None),
     ('font', 'Install font', install_font, ('font',)),
     ('kitty', 'Configure Kitty', configure_kitty, ('kitty',)),
+    ('default_apps', 'Set default applications', configure_default_apps, ('default_apps',)),
     ('xfce', 'Configure XFCE', configure_xfce, ('xfce',)),
     ('shortcuts', 'Configure keyboard shortcuts', configure_shortcuts, ('shortcuts',)),
     ('orphans', 'Review orphaned packages', review_orphans, None),

@@ -67,6 +67,13 @@ kitty:
     background_opacity: "1.0"
     cursor_shape: block
   theme: Catppuccin-Mocha # a name from `kitten themes`; needs network access
+# XFCE preferred applications, written to ~/.config/xfce4/helpers.rc and used
+# by "Open Terminal Here" and other menu entries. Keys: TerminalEmulator,
+# WebBrowser, MailReader, FileManager. Each value must be the name of an XFCE
+# helper in /usr/share/xfce4/helpers (without .desktop).
+default_apps:
+  TerminalEmulator: kitty
+
 # Applied only inside an XFCE session (on a fresh install, rerun after the
 # first XFCE login). Key combos use XFCE notation: <Super>, <Primary> (Ctrl),
 # <Alt>, <Shift> plus a key name, e.g. "<Primary><Alt>t" or Print. Quote combos
@@ -78,6 +85,7 @@ shortcuts:
   commands:
     "<Super>space": rofi -show drun
     "<Super>Return": kitty
+    "<Primary><Alt>t": kitty
     "<Super>e": thunar
     "<Super>b": brave
     "<Super>v": xfce4-popup-clipman
