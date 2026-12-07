@@ -1,0 +1,116 @@
+packages:
+  - xorg-server
+  - xfce4
+  - xfce4-goodies
+  - lightdm
+  - lightdm-gtk-greeter
+  - pipewire
+  - pipewire-pulse
+  - wireplumber
+  - pavucontrol
+  - networkmanager
+  - network-manager-applet
+  - wpa_supplicant
+  - bluez
+  - bluez-utils
+  - blueman
+  - kitty
+  - rofi
+  - base-devel
+  - git
+  - fontconfig
+  - papirus-icon-theme
+  - flameshot
+  - udisks2
+  - ntfs-3g
+  - exfatprogs
+  - dosfstools
+  - gvfs
+  - gvfs-mtp
+  - file-roller
+  - gnome-keyring
+  - seahorse
+  - redshift
+  - easyeffects
+  - btop
+  - brightnessctl
+  - baobab
+  - evince
+  - mpv
+  - noto-fonts-emoji
+  - noto-fonts
+  - xdg-desktop-portal-gtk
+aur_packages:
+  - brave-bin
+  - catppuccin-gtk-theme-mocha
+services:
+  enable: [lightdm, NetworkManager, bluetooth]
+  start: [NetworkManager, bluetooth]
+  default_target: graphical.target
+  start_display_manager: true
+font:
+  repository: https://github.com/googlefonts/dm-mono.git
+  directory: DM-Mono
+kitty:
+  settings:
+    font_family: DM Mono
+    font_size: "12.0"
+    window_padding_width: "10"
+    background_opacity: "1.0"
+    cursor_shape: block
+  theme: Catppuccin-Mocha
+xfce:
+  - [
+      xfce4-keyboard-shortcuts,
+      "/commands/custom/<Super>space",
+      string,
+      "rofi -show drun",
+    ]
+  - [xfce4-keyboard-shortcuts, "/commands/custom/<Super>Return", string, kitty]
+  - [xfce4-keyboard-shortcuts, "/commands/custom/<Super>e", string, thunar]
+  - [xfce4-keyboard-shortcuts, "/commands/custom/<Super>b", string, brave]
+  - [
+      xfce4-keyboard-shortcuts,
+      "/commands/custom/<Super>v",
+      string,
+      xfce4-popup-clipman,
+    ]
+  - [xfce4-keyboard-shortcuts, "/commands/custom/<Super>l", string, xflock4]
+  - [xfce4-keyboard-shortcuts, /commands/custom/Print, string, "flameshot gui"]
+  - [
+      xfce4-keyboard-shortcuts,
+      "/commands/custom/<Super>p",
+      string,
+      "xfce4-display-settings --minimal",
+    ]
+  - [
+      xfce4-keyboard-shortcuts,
+      "/commands/custom/<Super>i",
+      string,
+      xfce4-settings-manager,
+    ]
+  - [
+      xfce4-keyboard-shortcuts,
+      /xfwm4/custom/tile_left_key,
+      string,
+      "<Super>Left",
+    ]
+  - [
+      xfce4-keyboard-shortcuts,
+      /xfwm4/custom/tile_right_key,
+      string,
+      "<Super>Right",
+    ]
+  - [xfce4-keyboard-shortcuts, /xfwm4/custom/tile_up_key, string, "<Super>Up"]
+  - [
+      xfce4-keyboard-shortcuts,
+      /xfwm4/custom/tile_down_key,
+      string,
+      "<Super>Down",
+    ]
+  - [xsettings, /Gtk/FontName, string, "DM Mono 10"]
+  - [xsettings, /Gtk/MonospaceFontName, string, "DM Mono 11"]
+  - [xsettings, /Net/IconThemeName, string, Papirus-Dark]
+  - [xsettings, /Net/ThemeName, string, Catppuccin-Mocha-Standard-Mauve-Dark]
+  - [xsettings, /Gtk/ApplicationPreferDarkTheme, bool, "true"]
+  - [xfwm4, /general/theme, string, Catppuccin-Mocha-Standard-Mauve-Dark]
