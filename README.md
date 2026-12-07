@@ -1,138 +1,50 @@
-setup so far
+# arch-setup-automation
 
-sudo pacman -S --needed \
- xorg-server \
- xfce4 xfce4-goodies \
- lightdm lightdm-gtk-greeter \
- pipewire pipewire-pulse wireplumber \
- pavucontrol \
- network-manager-applet \
- bluez bluez-utils blueman \
- kitty rofi
+Turns a minimal Arch Linux install into a configured XFCE desktop. Everything
+it sets up, including packages, services, font, Kitty, keyboard shortcuts and
+themes, is listed in [`config.yaml`](config.yaml). Comments in that file explain
+each section. Running the setup again redoes only the parts whose
+configuration changed.
 
-sudo systemctl enable lightdm NetworkManager bluetooth
+## Usage
 
-sudo systemctl start lightdm
+Requirements:
 
-sudo systemctl set-default graphical.target
+- Arch Linux with network access
+- A normal user account with `sudo` (don't run the setup as root)
 
-xfconf-query -c xfce4-keyboard-shortcuts \
- -p '/commands/custom/<Super>space' \
- -n -t string -s 'rofi -show drun'
+```sh
+git clone <this repo> ~/arch-setup-automation
+cd ~/arch-setup-automation
+./check-system.sh
+```
 
-sudo pacman -S --needed base-devel git
-git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin
-cd /tmp/yay-bin
-makepkg -si
-cd /tmp
-rm -rf /tmp/yay-bin
+On a fresh install:
 
-yay -S --needed --noconfirm brave-bin
+1. Run it from a text console (TTY). It installs and configures everything,
+   then starts LightDM. The XFCE settings and shortcut steps are skipped.
+2. Log in to XFCE, open a terminal and run `./check-system.sh` again to apply
+   the XFCE settings and shortcuts.
 
-#!/usr/bin/env bash
-set -euo pipefail
+To change something later, edit `config.yaml` and run `./check-system.sh` again.
 
-# Network and Bluetooth packages
+| Command | Effect |
+| --- | --- |
+| `./check-system.sh` | Run new and changed steps |
+| `./check-system.sh --force` | Rerun every step |
 
-sudo pacman -S --needed \
- networkmanager \
- network-manager-applet \
- wpa_supplicant \
- bluez \
- bluez-utils \
- blueman
+## Logs
 
-# Enable and start services
+Each run ends with a summary that marks each step as `done`, `unchanged`,
+`skipped` (it can't run here yet and stays pending), `failed`, or `not run`
+(after a failure). A log of each run is saved in
+`~/.local/state/arch-setup/logs/`, and the newest 20 are kept.
 
-sudo systemctl enable --now NetworkManager
-sudo systemctl enable --now bluetooth
+## Troubleshooting
 
-# Font
-
-mkdir -p ~/.local/share/fonts/DM-Mono
-
-git clone --depth 1 \
- https://github.com/googlefonts/dm-mono.git \
- /tmp/dm-mono
-
-find /tmp/dm-mono -name '\*.ttf' \
- -exec cp {} ~/.local/share/fonts/DM-Mono/ \;
-
-fc-cache -fv
-
-fc-list | grep "DM Mono"
-
-# Configure terminal
-
-mkdir -p ~/.config/kitty
-nano ~/.config/kitty/kitty.conf
-
-font_family DM Mono
-font_size 12.0
-
-window_padding_width 10
-background_opacity 1.0
-
-cursor_shape block
-
-# Apply theme
-
-kitten themes --reload-in=all Catppuccin-Mocha
-
-# XFCE theme
-
-yay -S --needed catppuccin-gtk-theme-mocha
-
-sudo pacman -S --needed papirus-icon-theme
-
-xfconf-query -c xsettings \
- -p /Gtk/FontName -s "DM Mono 10"
-
-xfconf-query -c xsettings \
- -p /Gtk/MonospaceFontName -s "DM Mono 11"
-
-xfconf-query -c xsettings \
- -p /Net/IconThemeName -s "Papirus-Dark"
-
----
-
-# UI theme
-
-xfconf-query -c xsettings \
- -p /Net/ThemeName -s "Catppuccin-Mocha-Standard-Mauve-Dark"
-
-# UI font
-
-xfconf-query -c xsettings \
- -p /Gtk/FontName -s "DM Mono 10"
-
-# Monospace font
-
-xfconf-query -c xsettings \
- -p /Gtk/MonospaceFontName -s "DM Mono 11"
-
-# Icons
-
-xfconf-query -c xsettings \
- -p /Net/IconThemeName -s "Papirus-Dark"
-
-# Dark mode preference
-
-xfconf-query -c xsettings \
- -p /Gtk/ApplicationPreferDarkTheme \
- -n -t bool -s true
-
-# Window decorations
-
-xfconf-query -c xfwm4 \
- -p /general/theme \
- -s "Catppuccin-Mocha-Standard-Mauve-Dark"
-
-ls /usr/share/themes
-ls ~/.local/share/themes
-
-xfconf-query -l
-
-xfconf-query -c xsettings -lv
-xfconf-query -c xfwm4 -lv
-xfconf-query -c xfce4-panel -lv
+- **XFCE or shortcut step is always skipped:** run the setup from a terminal
+  inside an XFCE session.
+- **`theme '…' is not installed`:** use one of the names listed in the error.
+- **Kitty theme step fails:** check the network connection.
+- **Start over:** run `./check-system.sh --force`, or delete
+  `~/.local/state/arch-setup/jobs.json`.

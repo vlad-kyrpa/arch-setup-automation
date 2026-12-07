@@ -1,3 +1,7 @@
+# Edit this file and rerun ./check-system.sh to apply changes.
+# Steps whose section is unchanged are skipped (use --force to rerun all).
+
+# Official repository packages or groups, installed with pacman.
 packages:
   - xorg-server
   - xfce4
@@ -40,77 +44,63 @@ packages:
   - noto-fonts-emoji
   - noto-fonts
   - xdg-desktop-portal-gtk
+# AUR packages, installed with yay (yay is installed if missing).
 aur_packages:
   - brave-bin
   - catppuccin-gtk-theme-mocha
 services:
-  enable: [lightdm, NetworkManager, bluetooth]
-  start: [NetworkManager, bluetooth]
-  default_target: graphical.target
-  start_display_manager: true
+  enable: [lightdm, NetworkManager, bluetooth] # systemctl enable
+  start: [NetworkManager, bluetooth] # systemctl start
+  default_target: graphical.target # systemctl set-default
+  start_display_manager: true # start LightDM at the end of a run from a TTY
+# Every .ttf in the repository is copied to ~/.local/share/fonts/<directory>.
 font:
   repository: https://github.com/googlefonts/dm-mono.git
   directory: DM-Mono
 kitty:
+  # Written as "key value" lines to ~/.config/kitty/arch-setup.conf, which is
+  # included from kitty.conf; the rest of kitty.conf is left alone.
   settings:
     font_family: DM Mono
     font_size: "12.0"
     window_padding_width: "10"
     background_opacity: "1.0"
     cursor_shape: block
-  theme: Catppuccin-Mocha
+  theme: Catppuccin-Mocha # a name from `kitten themes`; needs network access
+# Applied only inside an XFCE session (on a fresh install, rerun after the
+# first XFCE login). Key combos use XFCE notation: <Super>, <Primary> (Ctrl),
+# <Alt>, <Shift> plus a key name, e.g. "<Primary><Alt>t" or Print. Quote combos
+# starting with "<". Removing a line here does not unset an existing shortcut:
+# remove it in Settings > Keyboard, or with
+#   xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>x" -r
+shortcuts:
+  # Key combo -> command to launch.
+  commands:
+    "<Super>space": rofi -show drun
+    "<Super>Return": kitty
+    "<Super>e": thunar
+    "<Super>b": brave
+    "<Super>v": xfce4-popup-clipman
+    "<Super>l": xflock4
+    Print: flameshot gui
+    "<Super>p": xfce4-display-settings --minimal
+    "<Super>i": xfce4-settings-manager
+  # Key combo -> window manager action
+  # (list them with: xfconf-query -c xfce4-keyboard-shortcuts -lv | grep xfwm4/default).
+  window_manager:
+    "<Super>Left": tile_left_key
+    "<Super>Right": tile_right_key
+    "<Super>Up": tile_up_key
+    "<Super>Down": tile_down_key
+# Other XFCE settings as [channel, property, type, value], applied only inside
+# an XFCE session. To find a setting, change it in the XFCE settings GUI and
+# look it up with: xfconf-query -c <channel> -lv  (channels: xfconf-query -l).
+# Theme and icon names must match a folder in /usr/share/themes or
+# /usr/share/icons (case-sensitive); the run stops if one is not installed.
 xfce:
-  - [
-      xfce4-keyboard-shortcuts,
-      "/commands/custom/<Super>space",
-      string,
-      "rofi -show drun",
-    ]
-  - [xfce4-keyboard-shortcuts, "/commands/custom/<Super>Return", string, kitty]
-  - [xfce4-keyboard-shortcuts, "/commands/custom/<Super>e", string, thunar]
-  - [xfce4-keyboard-shortcuts, "/commands/custom/<Super>b", string, brave]
-  - [
-      xfce4-keyboard-shortcuts,
-      "/commands/custom/<Super>v",
-      string,
-      xfce4-popup-clipman,
-    ]
-  - [xfce4-keyboard-shortcuts, "/commands/custom/<Super>l", string, xflock4]
-  - [xfce4-keyboard-shortcuts, /commands/custom/Print, string, "flameshot gui"]
-  - [
-      xfce4-keyboard-shortcuts,
-      "/commands/custom/<Super>p",
-      string,
-      "xfce4-display-settings --minimal",
-    ]
-  - [
-      xfce4-keyboard-shortcuts,
-      "/commands/custom/<Super>i",
-      string,
-      xfce4-settings-manager,
-    ]
-  - [
-      xfce4-keyboard-shortcuts,
-      /xfwm4/custom/tile_left_key,
-      string,
-      "<Super>Left",
-    ]
-  - [
-      xfce4-keyboard-shortcuts,
-      /xfwm4/custom/tile_right_key,
-      string,
-      "<Super>Right",
-    ]
-  - [xfce4-keyboard-shortcuts, /xfwm4/custom/tile_up_key, string, "<Super>Up"]
-  - [
-      xfce4-keyboard-shortcuts,
-      /xfwm4/custom/tile_down_key,
-      string,
-      "<Super>Down",
-    ]
   - [xsettings, /Gtk/FontName, string, "DM Mono 10"]
   - [xsettings, /Gtk/MonospaceFontName, string, "DM Mono 11"]
   - [xsettings, /Net/IconThemeName, string, Papirus-Dark]
-  - [xsettings, /Net/ThemeName, string, Catppuccin-Mocha-Standard-Mauve-Dark]
+  - [xsettings, /Net/ThemeName, string, catppuccin-mocha-mauve-standard+default]
   - [xsettings, /Gtk/ApplicationPreferDarkTheme, bool, "true"]
-  - [xfwm4, /general/theme, string, Catppuccin-Mocha-Standard-Mauve-Dark]
+  - [xfwm4, /general/theme, string, catppuccin-mocha-mauve-standard+default]

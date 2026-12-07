@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 
 # Install Python on Arch Linux, then run this repository's setup script using
-# its accompanying configuration file.
+# its accompanying configuration file. Extra arguments (e.g. --force) are
+# passed through to setup.py.
 set -euo pipefail
 
 if [[ ! -f /etc/arch-release ]]; then
@@ -9,13 +10,14 @@ if [[ ! -f /etc/arch-release ]]; then
   exit 1
 fi
 
+if [[ ${EUID} -eq 0 ]]; then
+  echo "Error: run this script as your desktop user (it uses sudo when needed)." >&2
+  exit 1
+fi
+
 if ! command -v python >/dev/null 2>&1 || ! python -c 'import yaml' >/dev/null 2>&1; then
   echo "Installing Python and PyYAML..."
-  if [[ ${EUID} -eq 0 ]]; then
-    pacman -S --needed --noconfirm python python-yaml
-  else
-    sudo pacman -S --needed --noconfirm python python-yaml
-  fi
+  sudo pacman -S --needed --noconfirm python python-yaml
 fi
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -32,4 +34,4 @@ if [[ ! -f "${config_file}" ]]; then
   exit 1
 fi
 
-exec python "${setup_script}" "${config_file}"
+exec python "${setup_script}" "${config_file}" "$@"
