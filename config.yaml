@@ -38,6 +38,10 @@ packages:
   - easyeffects
   - btop
   - fastfetch
+  - neovim
+  - ripgrep # Neovim: text search
+  - xclip # Neovim: system clipboard
+  - lazygit
   - brightnessctl
   - baobab
   - evince
@@ -68,6 +72,12 @@ kitty:
     background_opacity: "1.0"
     cursor_shape: block
   theme: Catppuccin-Mocha # a name from `kitten themes`; needs network access
+# ~/.config/nvim becomes a link to this folder (relative to the repository),
+# so edits in the repo apply right away. An existing ~/.config/nvim is moved
+# to ~/.config/nvim.bak-<date> first. Plugins install on first nvim start.
+neovim:
+  config: nvim-setup
+
 # XFCE preferred applications, written to ~/.config/xfce4/helpers.rc and used
 # by "Open Terminal Here" and other menu entries. Keys: TerminalEmulator,
 # WebBrowser, MailReader, FileManager. Each value must be the name of an XFCE
