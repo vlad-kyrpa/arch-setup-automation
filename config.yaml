@@ -72,11 +72,11 @@ kitty:
     background_opacity: "1.0"
     cursor_shape: block
   theme: Catppuccin-Mocha # a name from `kitten themes`; needs network access
-# ~/.config/nvim becomes a link to this folder (relative to the repository),
-# so edits in the repo apply right away. An existing ~/.config/nvim is moved
-# to ~/.config/nvim.bak-<date> first. Plugins install on first nvim start.
-neovim:
-  config: nvim-setup
+# Repository folder -> where it is linked, so edits in the repo apply right
+# away. Anything already at the target is moved to <target>.bak-<date> first.
+links:
+  nvim-setup: ~/.config/nvim # plugins install on first nvim start
+  rofi-setup: ~/.config/rofi # Catppuccin Mocha theme
 
 # XFCE preferred applications, written to ~/.config/xfce4/helpers.rc and used
 # by "Open Terminal Here" and other menu entries. Keys: TerminalEmulator,

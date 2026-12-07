@@ -1,0 +1,10 @@
+// Rofi config. Theme files are from https://github.com/catppuccin/rofi (MIT).
+configuration {
+    modi: "drun,run,window";
+    show-icons: true;
+    icon-theme: "Papirus-Dark";
+    font: "DM Mono 12";
+    drun-display-format: "{name}";
+}
+
+@theme "catppuccin-default"

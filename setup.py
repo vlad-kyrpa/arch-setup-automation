@@ -193,22 +193,23 @@ def configure_xfce(config):
 REPO_DIR = Path(__file__).resolve().parent
 
 
-def link_neovim_config(config):
-    """Point ~/.config/nvim at the repository's Neovim config folder."""
-    source = REPO_DIR / config['neovim']['config']
-    if not (source / 'init.lua').is_file():
-        raise RuntimeError(f'Neovim config not found: {source / "init.lua"}')
-    target = HOME / '.config/nvim'
-    if target.is_symlink() and target.resolve() == source:
-        note(f'{target} already links to {source}')
-        return
-    if target.exists() or target.is_symlink():
-        backup = target.with_name(f"nvim.bak-{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}")
-        target.rename(backup)
-        note(f'Moved existing {target} to {backup}')
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.symlink_to(source, target_is_directory=True)
-    note(f'Linked {target} -> {source}')
+def link_configs(config):
+    """Link each repository folder in `links` to its target, backing up what was there."""
+    for folder, destination in config['links'].items():
+        source = REPO_DIR / folder
+        if not source.is_dir():
+            raise RuntimeError(f'Config folder not found: {source}')
+        target = Path(destination).expanduser()
+        if target.is_symlink() and target.resolve() == source:
+            note(f'{target} already links to {source}')
+            continue
+        if target.exists() or target.is_symlink():
+            backup = target.with_name(f"{target.name}.bak-{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}")
+            target.rename(backup)
+            note(f'Moved existing {target} to {backup}')
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.symlink_to(source, target_is_directory=True)
+        note(f'Linked {target} -> {source}')
 
 
 HELPER_DIRS = [Path('/usr/share/xfce4/helpers'), HOME / '.local/share/xfce4/helpers']
@@ -291,7 +292,7 @@ JOBS = [
     ('aur_packages', 'Install AUR packages', install_aur_packages, None),
     ('font', 'Install font', install_font, ('font',)),
     ('kitty', 'Configure Kitty', configure_kitty, ('kitty',)),
-    ('neovim', 'Link Neovim config', link_neovim_config, None),
+    ('links', 'Link config folders', link_configs, None),
     ('default_apps', 'Set default applications', configure_default_apps, ('default_apps',)),
     ('xfce', 'Configure XFCE', configure_xfce, ('xfce',)),
     ('shortcuts', 'Configure keyboard shortcuts', configure_shortcuts, ('shortcuts',)),
