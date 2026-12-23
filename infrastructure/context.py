@@ -79,10 +79,14 @@ def _with_sudo(argv: list[str], sudo: bool) -> list[str]:
 class Context:
     """Shared state handed to every step and handler."""
 
-    def __init__(self, config: Config, dry_run: bool = False):
+    def __init__(self, config: Config, dry_run: bool = False, update: bool = True):
         self.config = config
         self.dry_run = dry_run
+        # False with --no-update or settings.update: false. Handlers that
+        # manage software outside pacman (npm, installers) honour it too.
+        self.update = update
         self.results: list[StepResult] = []
+        self.notices: list[str] = []
         self._changes: list[str] = []
         self._cache: dict[str, object] = {}
 
@@ -92,6 +96,13 @@ class Context:
         mode it is reported as a change that would be made."""
         self._changes.append(message)
         log.info("  %s %s", "would:" if self.dry_run else "->", message)
+
+    def notice(self, message: str) -> None:
+        """Queue something the user has to do after the run (log out, reboot,
+        open a new shell, ...). Printed once, after the summary."""
+        if message not in self.notices:
+            self.notices.append(message)
+        log.debug("notice: %s", message)
 
     # -- commands ----------------------------------------------------------
     def run(self, cmd, *, sudo: bool = False, describe: str | None = None, track: bool = True,

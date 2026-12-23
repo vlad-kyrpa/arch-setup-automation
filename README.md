@@ -154,6 +154,11 @@ infrastructure/               shared infrastructure, no package-specific code
   preflight.py                checks before anything changes
 modules/                      package/stage-specific code (handlers)
   _template/example.py        documented handler skeleton to copy
+  login/ly.py                 sets keys in /etc/ly/config.ini (options.settings), keeps the rest
+  appearance/xfconf.py        preset: applies a list of xfconf properties (fonts, ...)
+  development/lazyvim.py      your nvim config repo → ~/.config/nvim (git kept, fast-forward pulls), or the LazyVim starter
+  development/npm-globals.py  user-owned npm prefix on PATH, installs/upgrades global packages
+  ai-tools/claude-code.py     Claude Code native installer, ~/.local/bin on PATH
   <module>/<name>.py          a handler, referenced from config.yaml as "<module>/<name>"
   <module>/<anything>         config files the handler installs (e.g. nvim/, config.ini, *.rasi)
 scripts/                      your terminal scripts; each gets installed and aliased
@@ -307,7 +312,7 @@ xfconf settings.
 | `description` (class attr) | One line describing the handler.                                                                                                                                                                                                                                                |
 | `check()`                  | Optional fast path. Return `True` if everything is already in place, and `apply()` is skipped. The default `None` is fine when `apply()` only uses idempotent helpers.                                                                                                          |
 | `apply()`                  | Does the work. It must be safe to run again and again.                                                                                                                                                                                                                          |
-| `self.ctx`                 | The `Context`: `dry_run`, `config`, `run()`, `query()`, `change()`.                                                                                                                                                                                                             |
+| `self.ctx`                 | The `Context`: `dry_run`, `update` (False with `--no-update`; honour it when upgrading software pacman doesn't manage), `config`, `run()`, `query()`, `change()`.                                                                                                                |
 | `self.options`             | The `options:` mapping from config.yaml (`{}` if none).                                                                                                                                                                                                                         |
 | `self.dir`                 | The handler's directory, for bundled config files.                                                                                                                                                                                                                              |
 | `self.log`                 | A logger named after the handler. Messages go to the console and the run log.                                                                                                                                                                                                   |
@@ -352,10 +357,12 @@ respects dry-run and records its changes.
 | Area     | Functions                                                                                                                                                                                                                               |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Commands | `ctx.run(cmd, sudo=, describe=, cwd=, env=, interactive=)`, `ctx.query(cmd, sudo=)`, `ctx.change(msg)`                                                                                                                                  |
+| Notices  | `ctx.notice(msg)`: queue an action for the user (log out, reboot, …). Printed once under "Next steps" after the summary, followed by every skipped, missing or failed step                                                                 |
 | Packages | `install_packages(ctx, names, aur=False)`, `is_installed(ctx, name)`, `installed_packages(ctx)`, `ensure_aur_helper(ctx)`                                                                                                               |
 | Services | `enable_service(ctx, unit, user=False, now=False)`, `disable_service(...)`, `ensure_user_in_group(ctx, group)`                                                                                                                          |
 | Files    | `write_file(ctx, path, content, mode=, sudo=, backup=)`, `copy_file(ctx, src, dest, ...)`, `symlink(ctx, target, link)`, `ensure_block(ctx, path, id, content)`, `ensure_line(ctx, path, line)`, `ensure_mode(...)`, `remove_file(...)` |
 | Desktop  | `xfconf_get(ctx, channel, prop)`, `xfconf_set(ctx, channel, prop, value)`, `require_xfconf()`, `has_desktop_session()`                                                                                                                  |
+| Shell    | `ensure_path_entry(ctx, directory, block_id)`: adds a directory to PATH in every `shell.rc_files` entry and for the rest of the run                                                                                                      |
 | Errors   | `SetupError`, `ConfigError`, `CommandError`, `Skip(reason)`                                                                                                                                                                             |
 | Paths    | `REPO_DIR`, `MODULES_DIR`, `SCRIPTS_DIR`, `HOME`, `expand_path(p)`                                                                                                                                                                      |
 

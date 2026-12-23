@@ -42,7 +42,9 @@ groups:
       enable: [ly@tty2.service]
       disable: [getty@tty2.service]
     handlers:
-      - login/ly                      # writes /etc/ly/config.ini from modules/login/
+      - ref: login/ly                 # sets keys in /etc/ly/config.ini, keeps the rest
+        options:
+          settings: {}                # e.g. animation: matrix, clock: "%c", numlock: true
 
   audio:
     packages:
@@ -141,9 +143,17 @@ groups:
       - ttf-jetbrains-mono-nerd
       - tmux
     handlers:
-      - development/lazyvim             # requires neovim (declared in the handler)
+      - ref: development/lazyvim        # your nvim config repo -> ~/.config/nvim (see the handler's docstring)
+        options:
+          # Your public LazyVim config repo. Remove or leave empty for the default LazyVim starter.
+          repository: https://github.com/vlad-kyrpa/nvim-config
+          # track: true                 # default: keep .git, commit/push from ~/.config/nvim, pulled on each run
+          # branch: main
+          # push_url: git@github.com:vlad-kyrpa/nvim-config.git   # push over SSH, fetch over HTTPS
+          # replace_existing: true      # back up and replace a config that came from elsewhere
       - ref: development/npm-globals    # user-owned npm prefix + global packages
         options:
+          prefix: ~/.local/share/npm
           packages: ["@openai/codex"]
 
   ai-tools:

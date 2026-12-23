@@ -6,7 +6,6 @@ import pwd
 
 from .config import Group
 from .context import Context
-from .logger import log
 
 ENABLED_STATES = {"enabled", "enabled-runtime", "static", "indirect", "generated", "alias", "linked", "linked-runtime"}
 DISABLED_STATES = {"disabled", "masked", "masked-runtime", ""}
@@ -29,6 +28,8 @@ def enable_service(ctx: Context, unit: str, *, user: bool = False, now: bool = F
     if unit_state(ctx, unit, user=user) not in ENABLED_STATES:
         ctx.run([*_systemctl(user), "enable", *(["--now"] if now else []), unit], sudo=not user,
                 describe=f"enable {'user ' if user else ''}{unit}{' (and start)' if now else ''}")
+        if not now:
+            ctx.notice(f"Reboot to start {unit} (enabled, but not started now).")
     elif now and not is_active(ctx, unit, user=user):
         ctx.run([*_systemctl(user), "start", unit], sudo=not user, describe=f"start {unit}")
 
@@ -48,7 +49,7 @@ def ensure_user_in_group(ctx: Context, group: str) -> None:
     if info and (user in info.gr_mem or pwd.getpwnam(user).pw_gid == info.gr_gid):
         return
     ctx.run(["usermod", "-aG", group, user], sudo=True, describe=f"add {user} to group '{group}'")
-    log.warning("group '%s' membership takes effect after you log out and back in", group)
+    ctx.notice(f"Log out and back in: membership in group '{group}' only applies to new sessions.")
 
 
 def apply_group_services(ctx: Context, group: Group) -> None:

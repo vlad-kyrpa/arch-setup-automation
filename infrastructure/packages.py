@@ -16,6 +16,13 @@ ALWAYS_KEEP = {
 }
 
 
+# Upgrading these needs a reboot before the new version is in use.
+REBOOT_PACKAGES = {
+    "linux", "linux-lts", "linux-zen", "linux-hardened", "systemd", "glibc",
+    "intel-ucode", "amd-ucode", "nvidia", "nvidia-lts", "nvidia-open",
+}
+
+
 def _lines(output: str) -> list[str]:
     return [line.strip() for line in output.splitlines() if line.strip()]
 
@@ -143,6 +150,10 @@ def system_update(ctx: Context) -> None:
                     describe="upgrade archlinux-keyring first")
         ctx.run(["pacman", "-Su", "--noconfirm"], sudo=True, describe=f"upgrade {len(pending)} repo package(s)")
         _invalidate(ctx)
+        upgraded = {line.split()[0] for line in pending}
+        reboot_for = sorted(upgraded & REBOOT_PACKAGES)
+        if reboot_for:
+            ctx.notice(f"Reboot: {', '.join(reboot_for)} upgraded and only takes effect after a restart.")
 
     if shutil.which(helper):
         aur_pending = _lines(ctx.query([helper, "-Qua"]).stdout)
@@ -180,9 +191,9 @@ def handle_unlisted(ctx: Context, remove: bool, keep: list[str]) -> None:
                 describe=f"remove {len(unlisted)} package(s) not in the config: {' '.join(unlisted)}")
         _invalidate(ctx)
     else:
-        log.warning("%d explicitly installed package(s) are not in the config: %s\n"
-                    "  Add them to a group or to cleanup.keep, or set cleanup.remove_unlisted: true.",
-                    len(unlisted), " ".join(unlisted))
+        log.info("  not in the config: %s", " ".join(unlisted))
+        ctx.notice(f"{len(unlisted)} installed package(s) are not in config.yaml: {' '.join(unlisted)}. "
+                   "Add them to a group or cleanup.keep, or set cleanup.remove_unlisted: true to remove them.")
 
 
 def clean_package_cache(ctx: Context, keep: int) -> None:

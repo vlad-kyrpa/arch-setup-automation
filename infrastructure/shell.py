@@ -5,6 +5,7 @@ Each rc file in ``shell.rc_files`` gets a small marked block that sources it,
 so the rest of ~/.bashrc stays yours.
 """
 
+import os
 import re
 import shlex
 from pathlib import Path
@@ -18,6 +19,7 @@ from .paths import MANAGED_CONFIG_DIR, SCRIPTS_DIR, expand_path
 ALIASES_FILE = MANAGED_CONFIG_DIR / "aliases.sh"
 ALIAS_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:+-]*$")
 IGNORED_SUFFIXES = {".md", ".txt"}
+NEW_SHELL_NOTICE = "Open a new terminal (or run 'source ~/.bashrc') to load the updated aliases and PATH."
 
 
 def discover_scripts() -> list[Path]:
@@ -65,6 +67,25 @@ def render_aliases(aliases: dict[str, str]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def ensure_path_entry(ctx: Context, directory, block_id: str) -> bool:
+    """Put ``directory`` on PATH: for new shells through a marked block in
+    every ``shell.rc_files`` entry, and for the rest of this run through
+    os.environ, so later steps can find what was just installed there."""
+    directory = expand_path(directory)
+    entries = os.environ.get("PATH", "").split(os.pathsep)
+    if str(directory) not in entries:
+        os.environ["PATH"] = os.pathsep.join([str(directory), *entries])
+    home = str(expand_path("~"))
+    shown = "$HOME" + str(directory)[len(home):] if str(directory).startswith(home) else str(directory)
+    snippet = f'case ":$PATH:" in *":{shown}:"*) ;; *) export PATH="{shown}:$PATH" ;; esac'
+    changed = False
+    for rc in ctx.config.shell["rc_files"]:
+        changed |= ensure_block(ctx, rc, f"path {block_id}", snippet)
+    if changed:
+        ctx.notice(NEW_SHELL_NOTICE)
+    return changed
+
+
 def setup_shell(ctx: Context) -> None:
     cfg = ctx.config.shell
     aliases = {str(k): str(v) for k, v in (cfg.get("aliases") or {}).items()}
@@ -77,7 +98,9 @@ def setup_shell(ctx: Context) -> None:
     if invalid:
         raise SetupError(f"invalid alias name(s): {', '.join(invalid)}")
 
-    write_file(ctx, ALIASES_FILE, render_aliases(aliases))
+    changed = write_file(ctx, ALIASES_FILE, render_aliases(aliases))
     source_line = f'[ -f "{ALIASES_FILE}" ] && . "{ALIASES_FILE}"'
     for rc in cfg["rc_files"]:
-        ensure_block(ctx, rc, "aliases", source_line)
+        changed |= ensure_block(ctx, rc, "aliases", source_line)
+    if changed:
+        ctx.notice(NEW_SHELL_NOTICE)

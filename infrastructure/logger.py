@@ -74,3 +74,22 @@ def print_summary(results, dry_run: bool, log_path: Path) -> None:
         counts[r.status] = counts.get(r.status, 0) + 1
     log.info("  %s", ", ".join(f"{n} {status}" for status, n in counts.items()))
     log.info("  Full log: %s", log_path)
+
+
+def print_notices(notices: list[str], results, dry_run: bool, log_path: Path) -> None:
+    """After the summary: everything that still needs the user's attention.
+    Queued notices come first, then steps that were skipped, missing or failed."""
+    items = list(notices)
+    for r in results:
+        if r.status == "failed":
+            items.append(f"Fix '{r.name}': {r.note} (details in {log_path})")
+        elif r.status == "missing":
+            items.append(f"'{r.name}': {r.note}")
+        elif r.status == "skipped":
+            items.append(f"'{r.name}' was skipped: {r.note}")
+    if not items:
+        return
+    log.info("")
+    log.info("==> Next steps%s", " (after a real run)" if dry_run else "")
+    for i, item in enumerate(items, 1):
+        log.info("  %d. %s", i, item)

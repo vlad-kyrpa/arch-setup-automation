@@ -120,7 +120,8 @@ def main(argv: list[str] | None = None) -> int:
         log.error("%s", error)
         return 2
 
-    ctx = infra.Context(config, dry_run=args.dry_run)
+    ctx = infra.Context(config, dry_run=args.dry_run,
+                        update=config.settings["update"] and not args.no_update and "update" not in args.skip_stage)
     log.info("arch-setup%s | config: %s | groups: %s", " (DRY RUN)" if ctx.dry_run else "",
              config.path, ", ".join(g.name for g in groups) or "none")
     log.info("log file: %s", log_path)
@@ -139,6 +140,7 @@ def main(argv: list[str] | None = None) -> int:
         log.error("interrupted")
 
     infra.print_summary(ctx.results, ctx.dry_run, log_path)
+    infra.print_notices(ctx.notices, ctx.results, ctx.dry_run, log_path)
     return 1 if any(r.status == Status.FAILED for r in ctx.results) else 0
 
 
