@@ -1,0 +1,191 @@
+# arch-setup configuration. Edit, then rerun ./setup.sh (try --dry-run first).
+# Reference: README.md -> "config.yaml reference".
+
+settings:
+  update: true          # full system upgrade on every run (--no-update to skip once)
+  cleanup: true         # remove orphans / prune cache at the end (--no-cleanup to skip once)
+  aur_helper: yay       # yay or paru; bootstrapped from the AUR if missing
+  fail_fast: false      # stop at the first failed step
+
+# Groups run in the order written here. Every key in a group is optional:
+#   packages     official repo packages or package groups (pacman)
+#   aur          AUR packages (installed with settings.aur_helper)
+#   services     enable / disable / user_enable / user_disable: unit names,
+#                or {name: unit, now: true} to also start/stop immediately
+#   user_groups  unix groups the current user is added to
+#   handlers     module code to run: "module/name" -> modules/module/name.py,
+#                or {ref: ..., options: {...}, requires: [...]}; a path ending
+#                in .py points at any handler file ("preset")
+#   enabled      false keeps the group in the file but ignores it
+groups:
+  desktop:
+    description: X11 + XFCE components
+    packages:
+      - xorg-server
+      - xfwm4
+      - xfce4-session
+      - xfce4-settings
+      - xfconf
+      - xfce4-panel
+      - xfdesktop
+      - xfce4-notifyd
+      - xfce4-power-manager
+      - xfce4-screensaver
+      - xfce4-screenshooter
+    aur:
+      - xfce-polkit
+
+  login:
+    description: ly display manager
+    packages: [ly]
+    services:
+      enable: [ly@tty2.service]
+      disable: [getty@tty2.service]
+    handlers:
+      - login/ly                      # writes /etc/ly/config.ini from modules/login/
+
+  audio:
+    packages:
+      - pipewire
+      - pipewire-audio
+      - pipewire-pulse
+      - pipewire-alsa
+      - wireplumber
+      - pavucontrol
+      - xfce4-pulseaudio-plugin
+      - alsa-ucm-conf
+      - sof-firmware
+    services:
+      user_enable:
+        - {name: pipewire.socket, now: true}
+        - {name: pipewire-pulse.socket, now: true}
+        - {name: wireplumber.service, now: true}
+
+  network:
+    packages: [networkmanager, network-manager-applet]
+    services:
+      enable: [NetworkManager.service]
+
+  bluetooth:
+    packages: [bluez, bluez-utils, blueman]
+    services:
+      enable: [bluetooth.service]
+
+  webcam:
+    packages: [v4l-utils]
+
+  desktop-integration:
+    packages:
+      - xdg-desktop-portal
+      - xdg-desktop-portal-gtk
+      - xdg-utils
+      - gvfs
+      - gvfs-mtp
+      - udisks2
+      - upower
+      - libsecret
+
+  appearance:
+    packages:
+      - noto-fonts
+      - noto-fonts-emoji
+      - noto-fonts-cjk
+      - adwaita-icon-theme
+      - qt5ct
+      - qt6ct
+    handlers:
+      - ref: appearance/xfconf          # generic "apply these xfconf properties"
+        requires: [xfconf]
+        options:
+          settings:
+            - {channel: xsettings, property: /Gtk/FontName, value: "Noto Sans Mono 10"}
+            - {channel: xsettings, property: /Gtk/MonospaceFontName, value: "Noto Sans Mono 10"}
+            - {channel: xfwm4, property: /general/title_font, value: "Noto Sans Mono 10"}
+
+  multimedia:
+    packages:
+      - vlc
+      - vlc-plugins-all
+      - imv
+      - obs-studio
+      - ffmpeg
+      - audacity
+      - kdenlive
+      - easyeffects
+
+  communication:
+    packages: [telegram-desktop, discord]
+    aur: [brave-bin]
+
+  utilities:
+    packages:
+      - nemo
+      - alacritty
+      - rofi
+      - file-roller
+      - nemo-fileroller
+      - 7zip
+      - unzip
+      - pacman-contrib                  # checkupdates / paccache, used by update + cleanup
+
+  development:
+    packages:
+      - git
+      - neovim
+      - lazygit
+      - ripgrep
+      - fd
+      - tree-sitter-cli
+      - nodejs
+      - npm
+      - ttf-jetbrains-mono-nerd
+      - tmux
+    handlers:
+      - development/lazyvim             # requires neovim (declared in the handler)
+      - ref: development/npm-globals    # user-owned npm prefix + global packages
+        options:
+          packages: ["@openai/codex"]
+
+  ai-tools:
+    handlers:
+      - ai-tools/claude-code            # official native installer
+
+  docker:
+    packages: [docker, docker-compose, docker-buildx, lazydocker]
+    services:
+      enable:
+        - {name: docker.service, now: true}
+    user_groups: [docker]
+
+  notes:
+    aur: [zennotes-bin]
+
+# Terminal aliases and scripts from ./scripts.
+shell:
+  rc_files: [~/.bashrc]               # each gets a marked block sourcing the aliases file
+  aliases:
+    ll: ls -lah --color=auto
+    v: nvim
+    lg: lazygit
+    lzd: lazydocker
+  scripts:
+    target_dir: ~/.local/share/arch-setup/scripts
+    aliases: {}                        # "<file>": "<alias>" or false; default alias = file name without extension
+
+# Keyboard shortcuts. backend: xfce writes xfce4-keyboard-shortcuts via xfconf
+# (needs a running XFCE session; skipped otherwise).
+hotkeys:
+  backend: xfce
+  commands:                            # key -> command
+    "<Super>Return": alacritty
+    "<Super>d": rofi -show drun
+    "<Super>e": nemo
+    "<Super>l": xflock4
+    "Print": xfce4-screenshooter
+  window_manager: {}                   # key -> xfwm4 action, e.g. "<Super>q": close_window_key
+
+cleanup:
+  orphans: true                        # pacman -Rns $(pacman -Qdtq)
+  cache_keep: 2                        # paccache -rk N; null disables
+  remove_unlisted: false               # true: remove explicit packages no group lists (otherwise just report)
+  keep: []                             # explicit packages to never report/remove (base system is always kept)
