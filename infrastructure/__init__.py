@@ -8,7 +8,7 @@ Module handlers import what they need from here:
 
 from .config import Config, Group, HandlerSpec, ServiceSpec, load_config
 from .context import Context, Status, StepResult, acquire_sudo, execute
-from .desktop import HOTKEY_BACKENDS, apply_hotkeys, has_desktop_session, require_xfconf, xfconf_get, xfconf_set
+from .desktop import HOTKEY_BACKENDS, apply_hotkeys, has_desktop_session, require_xfconf, xfconf_get, xfconf_reset, xfconf_set
 from .errors import CommandError, ConfigError, SetupError, Skip
 from .files import copy_file, ensure_block, ensure_line, ensure_mode, remove_file, symlink, write_file
 from .handlers import Handler, handler_status, resolve_handler_path, run_handler

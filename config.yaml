@@ -32,6 +32,7 @@ groups:
       - xfce4-power-manager
       - xfce4-screensaver
       - xfce4-screenshooter
+      - xfce4-xkb-plugin                # panel EN/UA indicator (placed by appearance/xfce-panel)
     aur:
       - xfce-polkit
     handlers:
@@ -45,6 +46,15 @@ groups:
       - ref: desktop/xorg-swcursor
         options:
           enabled: true
+      # Keyboard layouts for every X session: English + Ukrainian.
+      # Writes /etc/X11/xorg.conf.d/00-keyboard.conf. Switch with Super+Space
+      # (GNOME default; Alt+Space is the app launcher, like KRunner in KDE).
+      # Other switch keys: grp:alt_shift_toggle, grp:caps_toggle, grp:ctrl_shift_toggle.
+      # Keep XFCE Keyboard -> Layout -> "Use system defaults" on. Applies after logout.
+      - ref: desktop/keyboard-layout
+        options:
+          layouts: [us, ua]
+          options: [grp:win_space_toggle]
 
   login:
     description: ly display manager
@@ -104,9 +114,54 @@ groups:
       - noto-fonts-emoji
       - noto-fonts-cjk
       - adwaita-icon-theme
+      - papirus-icon-theme              # icon theme (Papirus-Dark), also used by rofi
       - qt5ct
       - qt6ct
+    aur:
+      - catppuccin-gtk-theme-mocha      # GTK + xfwm4 theme (14 accent colors)
+      - catppuccin-cursors-mocha        # cursor theme
     handlers:
+      # Desktop theme. To switch: change the names below and the aur packages above.
+      # GTK themes: ls /usr/share/themes   cursors/icons: ls /usr/share/icons
+      - ref: appearance/theme
+        requires: [catppuccin-gtk-theme-mocha, catppuccin-cursors-mocha]
+        options:
+          gtk: catppuccin-mocha-blue-standard+default    # accent: blue, mauve, lavender, green, ...
+          xfwm4: catppuccin-mocha-blue-standard+default  # window borders
+          icons: Papirus-Dark
+          cursor: catppuccin-mocha-dark-cursors
+          cursor_size: 24
+          dark: true                    # GTK4/libadwaita apps, Brave, portals prefer dark
+          gtk4: true                    # link theme into ~/.config/gtk-4.0 for libadwaita apps
+      # Top panel. Plugin types: xfconf-query -c xfce4-panel -p /plugins -l -v
+      - ref: appearance/xfce-panel
+        options:
+          dark_mode: true
+          panels:
+            1:
+              size: 28
+              icon-size: 16
+              # Exact left-to-right order; existing items are reused, missing ones added,
+              # others removed (panel restarts). Delete `items` to manage the panel by hand.
+              items:
+                - applicationsmenu                        # Arch icon (see plugins below)
+                - tasklist                                # open windows
+                - {type: separator, expand: true, style: 0}   # pushes the rest to the right
+                - pager                                   # workspaces
+                - xkb                                     # language (EN/UA)
+                - pulseaudio                              # sound: volume, devices, mic
+                - systray                                 # network (nm-applet), bluetooth (blueman)
+                - notification-plugin                     # notifications, do-not-disturb
+                - power-manager-plugin                    # battery / brightness
+                - clock                                   # time
+                - actions                                 # session: lock, log out, restart, shut down
+          plugins:
+            applicationsmenu:           # Applications button: Arch icon only, no text;
+              show-button-title: false  # -symbolic icon follows the theme (white on dark,
+              button-icon: arch-logo-symbolic   # black on light)
+            whiskermenu:                # same, if you switch to the Whisker menu
+              show-button-title: false
+              button-icon: arch-logo-symbolic
       - ref: appearance/xfconf          # generic "apply these xfconf properties"
         requires: [xfconf]
         options:
@@ -140,6 +195,21 @@ groups:
       - 7zip
       - unzip
       - pacman-contrib                  # checkupdates / paccache, used by update + cleanup
+    handlers:
+      # Bundled themes: modules/utilities/rofi/themes/*.rasi; rofi built-ins work too
+      # (list them with rofi-theme-selector).
+      - ref: utilities/rofi
+        options:
+          theme: catppuccin-default     # Catppuccin Mocha
+          font: "JetBrainsMono Nerd Font 12"
+          icon_theme: Papirus-Dark
+      # Bundled themes: modules/utilities/alacritty/themes/*.toml ("" = alacritty defaults).
+      - ref: utilities/alacritty
+        options:
+          theme: catppuccin-mocha
+          font: {family: "JetBrainsMono Nerd Font", size: 11}
+          opacity: 1.0
+          padding: {x: 8, y: 8}
 
   development:
     packages:
@@ -181,6 +251,30 @@ groups:
   notes:
     aur: [zennotes-bin]
 
+  # Last, so every app below is already installed.
+  default-apps:
+    description: default browser, file manager, terminal and per-file-type apps
+    handlers:
+      # Writes ~/.config/mimeapps.list (xdg-open / Nemo / browsers), XFCE
+      # "preferred applications" (exo-open) and Nemo's "Open in Terminal".
+      # apps: category -> .desktop id. Categories: browser, file_manager, video,
+      # audio, image, pdf, archive, text. mime: per-type overrides.
+      - ref: desktop/default-apps
+        options:
+          terminal: alacritty
+          apps:
+            browser: brave-browser.desktop
+            file_manager: nemo.desktop
+            video: vlc.desktop
+            audio: vlc.desktop
+            image: imv.desktop
+            pdf: brave-browser.desktop          # no separate PDF viewer installed
+            archive: org.gnome.FileRoller.desktop
+            text: nvim-alacritty.desktop        # Neovim in Alacritty (launcher below)
+          mime: {}                              # e.g. "application/epub+zip": brave-browser.desktop
+          launchers:                            # terminal apps as clickable launchers
+            - {id: nvim-alacritty, name: Neovim, exec: "alacritty -e nvim %F", icon: nvim}
+
 # Terminal aliases and scripts from ./scripts.
 shell:
   rc_files: [~/.bashrc]               # each gets a marked block sourcing the aliases file
@@ -198,12 +292,18 @@ shell:
 hotkeys:
   backend: xfce
   commands:                            # key -> command
+    # KDE-style: Alt+Space / Alt+F2 = launcher (KRunner), Ctrl+Alt+T = terminal.
+    # Super+Space switches EN/UA (desktop/keyboard-layout, handled by XKB).
+    "<Alt>space": rofi -show drun
+    "<Alt>F2": rofi -show run          # replaces xfce4-appfinder
+    "<Primary><Alt>t": alacritty       # replaces XFCE's exo-open terminal binding
     "<Super>Return": alacritty
     "<Super>d": rofi -show drun
     "<Super>e": nemo
     "<Super>l": xflock4
     "Print": xfce4-screenshooter
-  window_manager: {}                   # key -> xfwm4 action, e.g. "<Super>q": close_window_key
+  window_manager:                      # key -> xfwm4 action, e.g. "<Super>q": close_window_key; null unbinds
+    "<Alt>space": null                 # xfwm4 binds Alt+Space to the window menu by default; free it for rofi
 
 cleanup:
   orphans: true                        # pacman -Rns $(pacman -Qdtq)

@@ -52,13 +52,26 @@ def xfconf_set(ctx: Context, channel: str, prop: str, value, type_: str | None =
     return True
 
 
+def xfconf_reset(ctx: Context, channel: str, prop: str) -> bool:
+    """Remove an xfconf property if it exists (e.g. to unbind a shortcut)."""
+    if xfconf_get(ctx, channel, prop) is None:
+        return False
+    ctx.run(["xfconf-query", "-c", channel, "-p", prop, "-r"], describe=f"xfconf {channel} remove {prop}")
+    return True
+
+
 # -- hotkeys -------------------------------------------------------------------
 def _xfce_hotkeys(ctx: Context, spec: dict) -> None:
     require_xfconf()
-    for key, command in (spec.get("commands") or {}).items():
-        xfconf_set(ctx, "xfce4-keyboard-shortcuts", f"/commands/custom/{key}", command)
-    for key, action in (spec.get("window_manager") or {}).items():
-        xfconf_set(ctx, "xfce4-keyboard-shortcuts", f"/xfwm4/custom/{key}", action)
+    # A null/false value unbinds the key (removes the property), e.g. to free
+    # xfwm4's default <Alt>space (window menu) for a command.
+    for section, bindings in (("commands", spec.get("commands")), ("xfwm4", spec.get("window_manager"))):
+        for key, value in (bindings or {}).items():
+            prop = f"/{section}/custom/{key}"
+            if value is None or value is False:
+                xfconf_reset(ctx, "xfce4-keyboard-shortcuts", prop)
+            else:
+                xfconf_set(ctx, "xfce4-keyboard-shortcuts", prop, value)
 
 
 HOTKEY_BACKENDS: dict[str, Callable[[Context, dict], None]] = {
