@@ -161,6 +161,7 @@ modules/                      package/stage-specific code (handlers)
   utilities/rofi.py           generated ~/.config/rofi/config.rasi; themes from utilities/rofi/themes/ (theme option)
   utilities/alacritty.py      generated ~/.config/alacritty/alacritty.toml; themes from utilities/alacritty/themes/
   appearance/palette.py       renders themes/templates/* from one Base16 palette (themes/*.yaml)
+  appearance/theme-files.py   installs single Colloid/Bibata variants into ~ (the AUR packages build all 300+)
   appearance/theme.py         GTK/xfwm4/icon/cursor theme + dark preference (xfconf, gsettings, gtk-4.0 links)
   appearance/xfce-panel.py    top panel + per-plugin props (e.g. Arch-icon-only Applications button)
   login/ly.py                 sets keys in /etc/ly/config.ini (options.settings), keeps the rest

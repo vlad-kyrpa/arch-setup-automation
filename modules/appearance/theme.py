@@ -2,7 +2,6 @@
 
     handlers:
       - ref: appearance/theme
-        requires: [colloid-gtk-theme-git]          # whatever packages provide the themes
         options:
           gtk: Colloid-Orange-Dark                     # dir in /usr/share/themes or ~/.themes
           xfwm4: Colloid-Orange-Dark                   # window borders; default = same as gtk
@@ -22,7 +21,7 @@ What it sets:
   ~/.config/gtk-4.0/{gtk.css,gtk-dark.css,assets}   libadwaita apps follow the theme
   /etc/environment QT_QPA_PLATFORMTHEME=gtk3        Qt apps (VLC, OBS, Telegram) follow it too
 
-Switching themes = change these names (and the package in the group).
+Switching themes = change these names (and what appearance/theme-files installs).
 """
 
 import shutil
@@ -41,6 +40,13 @@ def find_theme(name: str):
     return None
 
 
+def has_window_buttons(name: str) -> bool:
+    """Some packages ship an xfwm4 folder without the button images; windows
+    then have no title bar controls at all."""
+    theme = find_theme(name)
+    return theme is not None and any((theme / "xfwm4").glob("close-active.*"))
+
+
 class Handler(infra.Handler):
     description = "desktop theme: GTK, xfwm4, icons, cursor, dark mode"
 
@@ -52,7 +58,10 @@ class Handler(infra.Handler):
         size = int(o.get("cursor_size", 24))
 
         if gtk and not self.dry_run and find_theme(gtk) is None:
-            self.log.warning("GTK theme '%s' not found in %s", gtk, ", ".join(THEME_DIRS))
+            raise infra.SetupError(f"GTK theme '{gtk}' not found in {', '.join(THEME_DIRS)}; keeping the current theme")
+        if xfwm4 and not self.dry_run and not has_window_buttons(xfwm4):
+            self.log.warning("xfwm4 theme '%s' has no window button images, using 'Default' borders", xfwm4)
+            xfwm4 = "Default"
 
         if cursor:
             infra.write_file(self.ctx, "~/.icons/default/index.theme",

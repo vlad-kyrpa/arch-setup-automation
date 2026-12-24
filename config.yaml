@@ -114,11 +114,24 @@ groups:
       - noto-fonts-emoji
       - noto-fonts-cjk
       - adwaita-icon-theme
-    aur:
-      - colloid-gtk-theme-git           # GTK + xfwm4: Colloid[-Accent]-Dark|Light[-Compact]
-      - colloid-icon-theme-git          # icons: Colloid[-Accent]-Dark|Light
-      - bibata-cursor-theme             # cursor: Bibata-Modern-Classic and friends
+      - sassc                           # compiles the GTK theme (appearance/theme-files)
     handlers:
+      # Theme files, only the variants used below. Not from the AUR on purpose: those
+      # packages build every color scheme and accent (300+ themes, 30+ minutes).
+      - ref: appearance/theme-files
+        options:
+          gtk:                          # -> Colloid-Orange-Dark (GTK + xfwm4)
+            accent: orange              # default purple pink red orange yellow green teal grey
+            color: dark                 # standard | light | dark
+            size: standard              # standard | compact
+            commit: fe11342f37f124f1b29d44cf33e9a06053f4bba2
+          icons:                        # -> Colloid-Orange-Dark (+ -Light, which it links to)
+            accent: orange
+            commit: ceac6608ecd0e40025cbc2ebbd32bf0e0f4ebc6a
+          cursor:
+            name: Bibata-Modern-Classic
+            version: 2.0.7
+            sha256: 7d3495864e5bbef02f5e77de760b2905903b63c71495a78ef6306d19a3b556d8
       # Colors for apps: one palette (themes/colloid-dark.yaml) -> generated configs.
       # Neovim's file is rendered in the development group (after LazyVim).
       - ref: appearance/palette
@@ -128,10 +141,9 @@ groups:
             alacritty.toml: ~/.config/alacritty/themes/colloid-dark.toml
             rofi.rasi: ~/.local/share/rofi/themes/colloid-dark.rasi
             gtk-panel.css: ~/.config/gtk-3.0/gtk.css      # XFCE panel colors
-      # Desktop theme. To switch: change the names below and the aur packages above.
-      # GTK themes: ls /usr/share/themes   cursors/icons: ls /usr/share/icons
+      # Desktop theme. To switch: change the names below and the theme-files options above.
+      # Installed: ls /usr/share/themes ~/.local/share/themes /usr/share/icons ~/.local/share/icons ~/.icons
       - ref: appearance/theme
-        requires: [colloid-gtk-theme-git, colloid-icon-theme-git, bibata-cursor-theme]
         options:
           gtk: Colloid-Orange-Dark      # -Compact for tighter spacing
           xfwm4: Colloid-Orange-Dark    # window borders
@@ -188,6 +200,10 @@ groups:
       - audacity
       - kdenlive
       - easyeffects
+      - lsp-plugins-lv2                 # Linux Studio Plugins: equalizer, compressor, limiter, ... for easyeffects
+      - calf                            # easyeffects: exciter, bass enhancer, ...
+      - zam-plugins-lv2                 # easyeffects: maximizer
+      - mda.lv2                         # easyeffects: bass loudness
 
   communication:
     packages: [telegram-desktop, discord]

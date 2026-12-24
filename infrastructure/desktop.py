@@ -7,6 +7,7 @@ with the same signature and registering it in HOTKEY_BACKENDS.
 
 import os
 import shutil
+import time
 from typing import Callable
 
 from .context import Context
@@ -65,13 +66,18 @@ def _xfce_hotkeys(ctx: Context, spec: dict) -> None:
     require_xfconf()
     # A null/false value unbinds the key (removes the property), e.g. to free
     # xfwm4's default <Alt>space (window menu) for a command.
-    for section, bindings in (("commands", spec.get("commands")), ("xfwm4", spec.get("window_manager"))):
+    # Window manager keys go first: xfsettingsd grabs a command's key as soon as
+    # the property is set, and that fails silently while xfwm4 still holds it.
+    for section, bindings in (("xfwm4", spec.get("window_manager")), ("commands", spec.get("commands"))):
+        changed = False
         for key, value in (bindings or {}).items():
             prop = f"/{section}/custom/{key}"
             if value is None or value is False:
-                xfconf_reset(ctx, "xfce4-keyboard-shortcuts", prop)
+                changed |= xfconf_reset(ctx, "xfce4-keyboard-shortcuts", prop)
             else:
-                xfconf_set(ctx, "xfce4-keyboard-shortcuts", prop, value)
+                changed |= xfconf_set(ctx, "xfce4-keyboard-shortcuts", prop, value)
+        if section == "xfwm4" and changed and not ctx.dry_run:
+            time.sleep(1)  # xfwm4 releases the key asynchronously
 
 
 HOTKEY_BACKENDS: dict[str, Callable[[Context, dict], None]] = {
