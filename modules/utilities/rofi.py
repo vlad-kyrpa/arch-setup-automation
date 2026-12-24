@@ -3,9 +3,9 @@
     handlers:
       - ref: utilities/rofi
         options:
-          theme: catppuccin-default         # a bundled theme, or any rofi built-in (rofi-theme-selector)
+          theme: colloid-dark               # generated (appearance/palette), bundled, or any rofi built-in (rofi-theme-selector)
           font: "JetBrainsMono Nerd Font 12"
-          icon_theme: Papirus-Dark
+          icon_theme: Colloid-Orange-Dark
           modi: "drun,run,window"
           show_icons: true
 
@@ -35,12 +35,12 @@ class Handler(infra.Handler):
         settings = {
             "modi": self.options.get("modi", "drun,run,window"),
             "show-icons": self.options.get("show_icons", True),
-            "icon-theme": self.options.get("icon_theme", "Papirus-Dark"),
+            "icon-theme": self.options.get("icon_theme", "Colloid-Orange-Dark"),
             "font": self.options.get("font", "JetBrainsMono Nerd Font 12"),
             "drun-display-format": "{name}",
         }
         body = "\n".join(f"    {key}: {_rasi(value)};" for key, value in settings.items())
-        theme = self.options.get("theme", "catppuccin-default")
+        theme = self.options.get("theme", "colloid-dark")
         content = (f"// Managed by arch-setup (modules/utilities/rofi.py); edit config.yaml instead.\n"
                    f"configuration {{\n{body}\n}}\n\n@theme \"{theme}\"\n")
         infra.write_file(self.ctx, CONFIG, content, mode=0o644, backup=True)

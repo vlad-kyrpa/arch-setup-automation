@@ -1,0 +1,58 @@
+# Generated from $name by arch-setup (themes/templates/alacritty.toml). Do not edit.
+[colors.primary]
+background = "$base00"
+foreground = "$base05"
+dim_foreground = "$base04"
+bright_foreground = "$base07"
+
+[colors.cursor]
+text = "$base00"
+cursor = "$base09"
+
+[colors.vi_mode_cursor]
+text = "$base00"
+cursor = "$base0D"
+
+[colors.selection]
+text = "CellForeground"
+background = "$base02"
+
+[colors.search.matches]
+foreground = "$base00"
+background = "$base04"
+
+[colors.search.focused_match]
+foreground = "$base00"
+background = "$base09"
+
+[colors.hints.start]
+foreground = "$base00"
+background = "$base09"
+
+[colors.hints.end]
+foreground = "$base00"
+background = "$base04"
+
+[colors.footer_bar]
+foreground = "$base00"
+background = "$base04"
+
+[colors.normal]
+black = "$base01"
+red = "$base08"
+green = "$base0B"
+yellow = "$base0A"
+blue = "$base0D"
+magenta = "$base0E"
+cyan = "$base0C"
+white = "$base05"
+
+[colors.bright]
+black = "$base03"
+red = "$base08"
+green = "$base0B"
+yellow = "$base0A"
+blue = "$base0D"
+magenta = "$base0E"
+cyan = "$base0C"
+white = "$base07"

@@ -2,15 +2,16 @@
 
     handlers:
       - ref: appearance/theme
-        requires: [catppuccin-gtk-theme-mocha]     # whatever package provides the theme
+        requires: [colloid-gtk-theme-git]          # whatever packages provide the themes
         options:
-          gtk: catppuccin-mocha-blue-standard+default   # dir in /usr/share/themes or ~/.themes
-          xfwm4: catppuccin-mocha-blue-standard+default # window borders; default = same as gtk
-          icons: Papirus-Dark
-          cursor: catppuccin-mocha-dark-cursors
+          gtk: Colloid-Orange-Dark                     # dir in /usr/share/themes or ~/.themes
+          xfwm4: Colloid-Orange-Dark                   # window borders; default = same as gtk
+          icons: Colloid-Orange-Dark
+          cursor: Bibata-Modern-Classic
           cursor_size: 24
           dark: true                                    # GTK4/libadwaita + apps that ask the portal
           gtk4: true                                    # link the theme's gtk-4.0 into ~/.config/gtk-4.0
+          qt: gtk3                                      # Qt apps copy the GTK theme; "" leaves Qt alone
 
 What it sets:
   xfconf xsettings /Net/ThemeName, /Net/IconThemeName, /Gtk/CursorThemeName,
@@ -19,6 +20,7 @@ What it sets:
          color-scheme                               (GTK4 apps, portals, Brave)
   ~/.icons/default/index.theme                      cursor for non-XFCE windows
   ~/.config/gtk-4.0/{gtk.css,gtk-dark.css,assets}   libadwaita apps follow the theme
+  /etc/environment QT_QPA_PLATFORMTHEME=gtk3        Qt apps (VLC, OBS, Telegram) follow it too
 
 Switching themes = change these names (and the package in the group).
 """
@@ -28,6 +30,7 @@ import shutil
 import infrastructure as infra
 
 THEME_DIRS = ("/usr/share/themes", "~/.themes", "~/.local/share/themes")
+ENVIRONMENT = "/etc/environment"
 
 
 def find_theme(name: str):
@@ -58,6 +61,9 @@ class Handler(infra.Handler):
             self.link_gtk4(gtk)
 
         self.gsettings(gtk, icons, cursor, size, dark)
+        qt = o.get("qt", "gtk3")
+        if qt:
+            self.set_environment("QT_QPA_PLATFORMTHEME", qt)
 
         if not (shutil.which("xfconf-query") and infra.has_desktop_session()):
             self.ctx.notice("Theme: xfconf part skipped (no XFCE session). Rerun ./setup.sh from a terminal inside XFCE.")
@@ -72,6 +78,18 @@ class Handler(infra.Handler):
         for channel, prop, value in settings:
             if value is not None and value != "":
                 infra.xfconf_set(self.ctx, channel, prop, value)
+
+    def set_environment(self, key: str, value: str):
+        """Set KEY=value in /etc/environment (read by PAM for every login),
+        replacing an existing KEY= line."""
+        path = infra.expand_path(ENVIRONMENT)
+        lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+        wanted = f"{key}={value}"
+        if wanted in lines:
+            return
+        lines = [line for line in lines if not line.strip().startswith(f"{key}=")] + [wanted]
+        if infra.write_file(self.ctx, path, "\n".join(lines) + "\n", sudo=True, mode=0o644, backup=True):
+            self.ctx.notice(f"{key}={value} set in {ENVIRONMENT}; log out and back in for Qt apps to follow it.")
 
     def link_gtk4(self, gtk: str):
         source = find_theme(gtk)
