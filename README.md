@@ -154,6 +154,7 @@ infrastructure/               shared infrastructure, no package-specific code
   preflight.py                checks before anything changes
 modules/                      package/stage-specific code (handlers)
   _template/example.py        documented handler skeleton to copy
+  desktop/xorg-swcursor.py    Xorg software cursor drop-in (fixes an invisible mouse pointer)
   login/ly.py                 sets keys in /etc/ly/config.ini (options.settings), keeps the rest
   appearance/xfconf.py        preset: applies a list of xfconf properties (fonts, ...)
   development/lazyvim.py      your nvim config repo → ~/.config/nvim (git kept, fast-forward pulls), or the LazyVim starter
@@ -399,5 +400,7 @@ tracebacks. With `-v` the same details are printed on the console.
 | A handler shows `missing`                                 | It is referenced in config.yaml but `modules/<module>/<name>.py` doesn't exist yet. Write it or remove the reference. |
 | `hotkeys` or an xfconf handler is `skipped`               | It needs a running XFCE session. Rerun from a terminal inside XFCE.                                                   |
 | A handler is `skipped: required package(s) not in config` | Add the package to an enabled group, or adjust `requires`.                                                            |
+| Mouse pointer invisible (moves and clicks, not drawn)     | Hardware cursor not drawn by modesetting. `desktop/xorg-swcursor` fixes it; log out/in after the run.                 |
+| X won't start after `xorg-swcursor`                       | From a TTY: `sudo rm /etc/X11/xorg.conf.d/20-swcursor.conf`, then set `enabled: false` (e.g. proprietary nvidia).     |
 | `docker` group has no effect                              | Log out and back in. Group membership applies to new sessions.                                                        |
 | A step failed with `command failed (exit N)`              | The last output lines are shown. The full output is in `latest.log`.                                                  |

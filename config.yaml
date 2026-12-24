@@ -34,6 +34,17 @@ groups:
       - xfce4-screenshooter
     aur:
       - xfce-polkit
+    handlers:
+      # Invisible mouse pointer fix. On this laptop the modesetting driver's
+      # hardware cursor is never drawn (pointer moves/clicks but can't be seen).
+      # Writes /etc/X11/xorg.conf.d/20-swcursor.conf with Option "SWcursor" "true"
+      # so Xorg draws the cursor itself. Applies after logout/reboot.
+      # Set enabled: false to remove the file (e.g. after switching to the
+      # proprietary nvidia driver as the primary GPU - this file forces modesetting).
+      # If X ever fails to start: delete that file from a TTY.
+      - ref: desktop/xorg-swcursor
+        options:
+          enabled: true
 
   login:
     description: ly display manager
@@ -146,7 +157,7 @@ groups:
       - ref: development/lazyvim        # your nvim config repo -> ~/.config/nvim (see the handler's docstring)
         options:
           # Your public LazyVim config repo. Remove or leave empty for the default LazyVim starter.
-          repository: https://github.com/vlad-kyrpa/nvim-config
+          repository: ""                # e.g. https://github.com/vlad-kyrpa/nvim-config
           # track: true                 # default: keep .git, commit/push from ~/.config/nvim, pulled on each run
           # branch: main
           # push_url: git@github.com:vlad-kyrpa/nvim-config.git   # push over SSH, fetch over HTTPS
