@@ -55,6 +55,13 @@ groups:
         options:
           layouts: [us, ua]
           options: [grp:win_space_toggle]
+      # One polkit agent only: xfce-polkit. xfce4-session also autostarts
+      # polkit-gnome ("PolicyKit Authentication Agent") and depends on it, so it
+      # can't be uninstalled; its autostart entry is disabled instead.
+      - ref: desktop/autostart
+        options:
+          disable: [xfce-polkit-gnome-authentication-agent-1]
+          enable: [xfce-polkit]
 
   login:
     description: ly display manager

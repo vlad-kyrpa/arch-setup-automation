@@ -157,6 +157,7 @@ modules/                      package/stage-specific code (handlers)
   _template/example.py        documented handler skeleton to copy
   desktop/xorg-swcursor.py    Xorg software cursor drop-in (fixes an invisible mouse pointer)
   desktop/keyboard-layout.py  X11 keyboard layouts + switch key (/etc/X11/xorg.conf.d/00-keyboard.conf)
+  desktop/autostart.py        disables/enables session autostart entries (one polkit agent: xfce-polkit)
   desktop/default-apps.py     default browser/file manager/terminal + per-file-type apps (mimeapps.list, XFCE helpers)
   utilities/rofi.py           generated ~/.config/rofi/config.rasi; themes from utilities/rofi/themes/ (theme option)
   utilities/alacritty.py      generated ~/.config/alacritty/alacritty.toml; themes from utilities/alacritty/themes/
