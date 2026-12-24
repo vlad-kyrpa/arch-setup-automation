@@ -14,6 +14,7 @@
                 - systray
                 - clock
                 - actions
+            2: false                          # take this panel off the desktop (settings are kept)
           plugins:                            # plugin type -> properties, applied to every
             applicationsmenu:                 # instance of that type already on the panel
               show-button-title: false
@@ -58,6 +59,9 @@ class Handler(infra.Handler):
         self.found = self.plugins()
         restart = False
         for number, props in (self.options.get("panels") or {}).items():
+            if props is False:
+                restart |= self.remove_panel(int(number))
+                continue
             props = dict(props or {})
             items = props.pop("items", None)
             for prop, value in props.items():
@@ -76,13 +80,25 @@ class Handler(infra.Handler):
         if restart:
             self.ctx.run(["xfce4-panel", "-r"], describe="restart xfce4-panel")
 
+    def remove_panel(self, number: int) -> bool:
+        """Drop panel N from the list of shown panels. Its /panels/panel-N
+        settings stay, so adding N to /panels again restores it."""
+        current = self.int_array("/panels")
+        wanted = [n for n in current if n != number]
+        if wanted == current:
+            return False
+        if not wanted:
+            raise infra.SetupError(f"panel {number} is the only panel; not removing it")
+        self.set_int_array("/panels", wanted, f"remove panel {number}")
+        return True
+
     # -- layout --------------------------------------------------------------------
     def apply_layout(self, number: int, items: list) -> bool:
         """Make panel N contain exactly ``items``, in order. Plugins already on
         the panel are reused by type (keeping their settings); missing ones are
         created. Returns True when the plugin list changed (panel restart)."""
         prop = f"/panels/panel-{number}/plugin-ids"
-        current = self.plugin_ids(prop)
+        current = self.int_array(prop)
         reusable: dict[str, list[int]] = {}
         for pid in current:
             reusable.setdefault(self.found.get(f"plugin-{pid}", ""), []).append(pid)
@@ -108,20 +124,25 @@ class Handler(infra.Handler):
 
         if wanted == current:
             return False
-        args = [a for pid in wanted for a in ("-t", "int", "-s", str(pid))]
-        self.ctx.run(["xfconf-query", "-c", "xfce4-panel", "-p", prop, "-n", "--force-array", *args],
-                     describe=f"panel {number}: items = {', '.join(self.found[f'plugin-{p}'] for p in wanted)}")
+        self.set_int_array(prop, wanted,
+                           f"panel {number}: items = {', '.join(self.found[f'plugin-{p}'] for p in wanted)}")
         # Keep self.found to plugins that are on a panel, so `plugins:` props
         # are not written to removed ones.
         for pid in set(current) - set(wanted):
             self.found.pop(f"plugin-{pid}", None)
         return True
 
-    def plugin_ids(self, prop: str) -> list[int]:
+    def set_int_array(self, prop: str, values: list[int], describe: str):
+        args = [a for value in values for a in ("-t", "int", "-s", str(value))]
+        self.ctx.run(["xfconf-query", "-c", "xfce4-panel", "-p", prop, "-n", "--force-array", *args],
+                     describe=describe)
+
+    def int_array(self, prop: str) -> list[int]:
         result = self.ctx.query(["xfconf-query", "-c", "xfce4-panel", "-p", prop])
         if result.returncode != 0:
             return []
-        return [int(line) for line in result.stdout.split() if line.isdigit()]
+        # One value per line, after a "Value is an array with N items:" header.
+        return [int(line) for line in result.stdout.splitlines() if line.strip().isdigit()]
 
     def plugins(self) -> dict[str, str]:
         """plugin id (plugin-N) -> plugin type, for every configured plugin."""

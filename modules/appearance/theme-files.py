@@ -12,6 +12,7 @@ variant instead, and downloads one prebuilt Bibata cursor.
             accent: orange          # default purple pink red orange yellow green teal grey
             color: dark             # standard (follows light/dark) | light | dark
             size: standard          # standard | compact
+            buttons: normal         # window buttons: normal (icons) | mac (colored dots)
             commit: <sha>           # pinned upstream version
           icons:                    # -> ~/.local/share/icons/Colloid[-Accent]{,-Light,-Dark}
             accent: orange
@@ -28,6 +29,7 @@ the options it was built from, so reruns do nothing until you change them.
 import hashlib
 import shutil
 import tempfile
+import time
 from pathlib import Path
 
 import infrastructure as infra
@@ -65,8 +67,28 @@ class Handler(infra.Handler):
     def gtk(self, o: dict):
         accent, color, size = o.get("accent", "default"), o.get("color", "dark"), o.get("size", "standard")
         name = f"Colloid{suffix(accent)}{suffix(color)}{suffix(size)}"
-        self.install(name, "~/.local/share/themes", f"{GTK_REPO} {o['commit']}", lambda work, out: self.colloid(
-            GTK_REPO, o["commit"], work, out, "-t", accent, "-c", color, "-s", size))
+        source, tweaks = f"{GTK_REPO} {o['commit']}", ()
+        buttons = o.get("buttons", "mac")
+        if buttons not in ("normal", "mac"):
+            raise infra.SetupError(f"buttons: expected normal or mac, got '{buttons}'")
+        if buttons == "normal":
+            # Not part of the theme's name, so it goes into the stamp.
+            source, tweaks = f"{source} buttons=normal", ("--tweaks", "normal")
+        if self.install(name, "~/.local/share/themes", source, lambda work, out: self.colloid(
+                GTK_REPO, o["commit"], work, out, "-t", accent, "-c", color, "-s", size, *tweaks)):
+            self.reload_borders(name)
+
+    def reload_borders(self, name: str):
+        """xfwm4 only rereads a theme when its name changes: switch away and back."""
+        if self.dry_run or not (shutil.which("xfconf-query") and infra.has_desktop_session()):
+            return
+        query = ["xfconf-query", "-c", "xfwm4", "-p", "/general/theme"]
+        if self.ctx.query(query).stdout.strip() != name:
+            return
+        self.ctx.run([*query, "-s", "Default"], track=False)
+        time.sleep(1)  # xfwm4 picks the change up asynchronously
+        self.ctx.run([*query, "-s", name], track=False)
+        self.ctx.notice("Window theme rebuilt; restart open GTK apps to update buttons they draw themselves.")
 
     def icons(self, o: dict):
         accent = o.get("accent", "default")
@@ -79,16 +101,17 @@ class Handler(infra.Handler):
         self.install(name, "~/.icons", f"{url} {o['sha256']}",
                      lambda work, out: self.download(url, o["sha256"], work, out))
 
-    def install(self, name: str, dest: str, source: str, build):
+    def install(self, name: str, dest: str, source: str, build) -> bool:
         """Build into a temporary directory, then swap the result into
-        ``dest``, so an interrupted run never leaves half a theme behind."""
+        ``dest``, so an interrupted run never leaves half a theme behind.
+        Returns whether anything was (or would be) installed."""
         target = infra.expand_path(dest)
         stamp = target / name / STAMP
         if stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == source:
-            return
+            return False
         self.ctx.change(f"install {name} into {target}")
         if self.dry_run:
-            return
+            return True
         with tempfile.TemporaryDirectory(prefix="arch-setup-theme-") as temp:
             work, out = Path(temp) / "work", Path(temp) / "out"
             work.mkdir()
@@ -106,6 +129,7 @@ class Handler(infra.Handler):
                 elif old.exists():
                     shutil.rmtree(old)
                 shutil.move(folder, old)
+        return True
 
     def colloid(self, repo: str, commit: str, work: Path, out: Path, *args: str):
         self.ctx.run(["git", "init", "-q", work], track=False)

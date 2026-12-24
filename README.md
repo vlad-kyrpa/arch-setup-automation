@@ -157,7 +157,7 @@ modules/                      package/stage-specific code (handlers)
   _template/example.py        documented handler skeleton to copy
   desktop/xorg-swcursor.py    Xorg software cursor drop-in (fixes an invisible mouse pointer)
   desktop/keyboard-layout.py  X11 keyboard layouts + switch key (/etc/X11/xorg.conf.d/00-keyboard.conf)
-  desktop/autostart.py        disables/enables session autostart entries (one polkit agent: xfce-polkit)
+  desktop/autostart.py        session autostart: adds programs (easyeffects, redshift blue light filter), disables/enables entries (one polkit agent: xfce-polkit)
   desktop/default-apps.py     default browser/file manager/terminal + per-file-type apps (mimeapps.list, XFCE helpers)
   utilities/rofi.py           generated ~/.config/rofi/config.rasi; themes from utilities/rofi/themes/ (theme option)
   utilities/alacritty.py      generated ~/.config/alacritty/alacritty.toml; themes from utilities/alacritty/themes/
@@ -165,6 +165,8 @@ modules/                      package/stage-specific code (handlers)
   appearance/theme-files.py   installs single Colloid/Bibata variants into ~ (the AUR packages build all 300+)
   appearance/theme.py         GTK/xfwm4/icon/cursor theme + dark preference (xfconf, gsettings, gtk-4.0 links)
   appearance/xfce-panel.py    top panel + per-plugin props (e.g. Arch-icon-only Applications button)
+  power/ac-battery.py         CPU limit + brightness that follow the charger (udev rule, boot service)
+  power/tdp-widget.py         script behind the panel's processor power reading (watts, genmon plugin)
   login/ly.py                 sets keys in /etc/ly/config.ini (options.settings), keeps the rest
   appearance/xfconf.py        preset: applies a list of xfconf properties (fonts, ...)
   development/lazyvim.py      your nvim config repo → ~/.config/nvim (git kept, fast-forward pulls), or the LazyVim starter
