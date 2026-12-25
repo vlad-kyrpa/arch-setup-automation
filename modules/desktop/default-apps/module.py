@@ -1,7 +1,7 @@
 """Applies the default apps declared by the enabled modules (``default_apps:``).
 
     default_apps:                       # in the app's own module
-      browser: brave-browser.desktop    # category (see CATEGORIES below) -> .desktop id
+      browser: brave-browser.desktop    # category (see mime_types.py) -> .desktop id
       terminal: alacritty               # the terminal's command, not a .desktop id
       text: {id: nvim-terminal, name: Neovim, exec: nvim %F, icon: nvim}
                                         # a terminal program: gets a launcher that
@@ -22,38 +22,15 @@ only know a few terminals, so opening a text file from Nemo would fail or pick
 xterm. A Terminal=false launcher that runs `<terminal> -e nvim` always works.
 """
 
-import shutil
-
 import infrastructure as infra
 
-from .utils import APPLICATIONS, desktop_command, merge_ini
+from .mime_types import MIME_TYPES_BY_CATEGORY
 
 MIMEAPPS = "~/.config/mimeapps.list"
-HELPERS_DIR = "~/.local/share/xfce4/helpers"
-HELPERS_RC = "~/.config/xfce4/helpers.rc"
-
-CATEGORIES: dict[str, list[str]] = {
-    "browser": ["x-scheme-handler/http", "x-scheme-handler/https", "x-scheme-handler/about",
-                "x-scheme-handler/unknown", "text/html", "application/xhtml+xml"],
-    "file_manager": ["inode/directory"],
-    "video": ["video/mp4", "video/x-matroska", "video/webm", "video/x-msvideo", "video/quicktime",
-              "video/mpeg", "video/ogg", "video/x-flv", "video/3gpp"],
-    "audio": ["audio/mpeg", "audio/flac", "audio/ogg", "audio/x-vorbis+ogg", "audio/opus", "audio/wav",
-              "audio/x-wav", "audio/mp4", "audio/aac", "audio/x-m4a"],
-    "image": ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/tiff",
-              "image/avif", "image/svg+xml"],
-    "pdf": ["application/pdf"],
-    "archive": ["application/zip", "application/x-7z-compressed", "application/x-tar", "application/gzip",
-                "application/x-compressed-tar", "application/x-xz-compressed-tar",
-                "application/x-bzip2-compressed-tar", "application/zstd", "application/vnd.rar"],
-    "text": ["text/plain", "text/markdown", "text/x-log", "text/csv", "application/json", "application/xml",
-             "application/x-yaml", "application/toml", "application/x-shellscript", "text/x-python",
-             "text/x-csrc", "text/x-chdr", "text/x-c++src", "text/javascript", "application/javascript",
-             "text/x-lua", "text/x-go", "text/rust", "text/css"],
-}
-
-# XFCE helper category -> apps key that provides the command.
-HELPER_CATEGORIES = {"WebBrowser": "browser", "FileManager": "file_manager", "TerminalEmulator": None}
+XFCE_HELPERS_DIR = "~/.local/share/xfce4/helpers"
+XFCE_HELPERS_RC = "~/.config/xfce4/helpers.rc"
+NEMO_TERMINAL_SCHEMA = "org.cinnamon.desktop.default-applications.terminal"
+FOOTER = "# Managed by arch-setup (module default-apps)\n"
 
 
 class Module(infra.Module):
@@ -62,95 +39,108 @@ class Module(infra.Module):
     def apply(self):
         apps = dict(self.ctx.config.default_apps)
         self.terminal = apps.pop("terminal", None)
-        unknown = set(apps) - set(CATEGORIES)
-        if unknown:
-            raise infra.SetupError(f"default-apps: unknown categories {', '.join(sorted(unknown))} "
-                                   f"(known: terminal, {', '.join(CATEGORIES)})")
-        apps = self.write_launchers(apps)
-        self.write_mimeapps(apps)
-        self.write_xfce_helpers(apps)
+        raise_on_unknown_categories(apps)
+
+        desktop_ids = self.create_launchers_for_terminal_programs(apps)
+        self.write_mimeapps_list(desktop_ids)
+        self.write_xfce_preferred_applications(desktop_ids)
         self.set_nemo_terminal()
 
-    # -- launchers ---------------------------------------------------------------
-    def write_launchers(self, apps: dict) -> dict[str, str]:
-        """Create launchers for terminal programs; return category -> .desktop id."""
-        resolved = {}
-        for category, entry in apps.items():
-            if isinstance(entry, str):
-                resolved[category] = entry
-                continue
-            if not self.terminal:
-                self.log.warning("no default app for '%s': %s needs a default terminal", category, entry["name"])
-                continue
-            content = "\n".join([
-                "[Desktop Entry]",
-                "Type=Application",
-                f"Name={entry['name']}",
-                f"Exec={self.terminal} -e {entry['exec']}",
-                f"Icon={entry.get('icon', 'utilities-terminal')}",
-                "Terminal=false",
-                "NoDisplay=true",
-                "# Managed by arch-setup (module default-apps)",
-            ]) + "\n"
-            infra.write_file(self.ctx, f"{APPLICATIONS}/{entry['id']}.desktop", content, mode=0o644)
-            resolved[category] = f"{entry['id']}.desktop"
-        return resolved
+    # -- launchers -----------------------------------------------------------------
+    def create_launchers_for_terminal_programs(self, apps: dict) -> dict[str, str]:
+        """Returns category -> .desktop id, including the launchers created here."""
+        desktop_ids = {}
+        for category, app in apps.items():
+            if isinstance(app, str):
+                desktop_ids[category] = app
+            elif self.terminal:
+                desktop_ids[category] = self.write_terminal_launcher(app)
+            else:
+                self.log.warning("no default app for '%s': %s needs a default terminal",
+                                 category, app["name"])
+        return desktop_ids
+
+    def write_terminal_launcher(self, program: dict) -> str:
+        desktop_id = f"{program['id']}.desktop"
+        launcher = infra.format_desktop_entry({
+            "Type": "Application",
+            "Name": program["name"],
+            "Exec": f"{self.terminal} -e {program['exec']}",
+            "Icon": program.get("icon", "utilities-terminal"),
+            "Terminal": "false",
+            "NoDisplay": "true",
+        })
+        infra.write_file_if_changed(self.ctx, f"{infra.USER_APPLICATIONS_DIR}/{desktop_id}",
+                                    launcher + FOOTER, mode=0o644)
+        return desktop_id
 
     # -- mimeapps.list -------------------------------------------------------------
-    def write_mimeapps(self, apps: dict):
-        defaults = {mime: desktop for category, desktop in apps.items()
-                    for mime in CATEGORIES[category]}
+    def write_mimeapps_list(self, desktop_ids: dict[str, str]):
+        defaults = {mime_type: desktop_id
+                    for category, desktop_id in desktop_ids.items()
+                    for mime_type in MIME_TYPES_BY_CATEGORY[category]}
         defaults.update(self.options.get("mime") or {})
         if not defaults:
             return
-        path = infra.expand_path(MIMEAPPS)
-        current = path.read_text(encoding="utf-8") if path.exists() else ""
-        infra.write_file(self.ctx, path, merge_ini(current, "Default Applications", defaults), backup=True)
+        content = infra.set_ini_values(infra.read_text_or_empty(MIMEAPPS),
+                                       "Default Applications", defaults)
+        infra.write_file_if_changed(self.ctx, MIMEAPPS, content, backup=True)
 
-    # -- XFCE preferred applications ---------------------------------------------
-    def write_xfce_helpers(self, apps: dict):
-        commands = {"TerminalEmulator": self.terminal}
-        for category, key in HELPER_CATEGORIES.items():
-            if key and apps.get(key):
-                commands[category] = desktop_command(apps[key]) or apps[key].removesuffix(".desktop")
-        rc = {}
-        for category, command in commands.items():
-            if not command:
-                continue
-            name = f"arch-setup-{category.lower()}"
-            with_param = f'{command} "%s"'
-            if category == "TerminalEmulator":
-                with_param = f"{command} -e %s"   # works for alacritty, kitty, xterm, ...
-            content = "\n".join([
-                "[Desktop Entry]",
-                "NoDisplay=true",
-                "Version=1.0",
-                "Type=X-XFCE-Helper",
-                f"X-XFCE-Category={category}",
-                f"Name={command.split()[0]}",
-                f"X-XFCE-Commands={command}",
-                f"X-XFCE-CommandsWithParameter={with_param}",
-                "# Managed by arch-setup (module default-apps)",
-            ]) + "\n"
-            infra.write_file(self.ctx, f"{HELPERS_DIR}/{name}.desktop", content, mode=0o644)
-            rc[category] = name
-        if rc:
-            path = infra.expand_path(HELPERS_RC)
-            current = path.read_text(encoding="utf-8") if path.exists() else ""
-            infra.write_file(self.ctx, path, merge_ini(current, None, rc))
+    # -- XFCE preferred applications -----------------------------------------------
+    def write_xfce_preferred_applications(self, desktop_ids: dict[str, str]):
+        commands = {
+            "TerminalEmulator": self.terminal,
+            "WebBrowser": find_command(desktop_ids.get("browser")),
+            "FileManager": find_command(desktop_ids.get("file_manager")),
+        }
+        helpers = {category: self.write_xfce_helper(category, command)
+                   for category, command in commands.items() if command}
+        if helpers:
+            content = infra.set_ini_values(infra.read_text_or_empty(XFCE_HELPERS_RC), None, helpers)
+            infra.write_file_if_changed(self.ctx, XFCE_HELPERS_RC, content)
+
+    def write_xfce_helper(self, category: str, command: str) -> str:
+        """Returns the helper's name, as used in helpers.rc."""
+        if category == "TerminalEmulator":
+            with_parameter = f"{command} -e %s"  # works for alacritty, kitty, xterm, ...
+        else:
+            with_parameter = f'{command} "%s"'
+        helper = infra.format_desktop_entry({
+            "NoDisplay": "true",
+            "Version": "1.0",
+            "Type": "X-XFCE-Helper",
+            "X-XFCE-Category": category,
+            "Name": command.split()[0],
+            "X-XFCE-Commands": command,
+            "X-XFCE-CommandsWithParameter": with_parameter,
+        })
+        name = f"arch-setup-{category.lower()}"
+        infra.write_file_if_changed(self.ctx, f"{XFCE_HELPERS_DIR}/{name}.desktop",
+                                    helper + FOOTER, mode=0o644)
+        return name
 
     # -- Nemo "Open in Terminal" ---------------------------------------------------
     def set_nemo_terminal(self):
-        terminal = self.terminal
-        if not terminal or not shutil.which("gsettings"):
+        if not self.terminal:
             return
-        if not infra.has_desktop_session():
+        if not infra.is_gsettings_available():
             self.log.info("  Nemo terminal not set: needs a desktop session (rerun inside XFCE)")
             return
-        schema = "org.cinnamon.desktop.default-applications.terminal"
-        current = self.ctx.query(["gsettings", "get", schema, "exec"])
-        if current.returncode != 0:
-            return  # schema not installed (no nemo / cinnamon-desktop yet)
-        if current.stdout.strip().strip("'") != terminal:
-            self.ctx.run(["gsettings", "set", schema, "exec", terminal], describe=f"Nemo terminal = {terminal}")
-            self.ctx.run(["gsettings", "set", schema, "exec-arg", "-e"], track=False)
+        changed = infra.set_gsettings_value(self.ctx, NEMO_TERMINAL_SCHEMA, "exec", self.terminal,
+                                            describe=f"Nemo terminal = {self.terminal}")
+        if changed:
+            self.ctx.run(["gsettings", "set", NEMO_TERMINAL_SCHEMA, "exec-arg", "-e"], track=False)
+
+
+def raise_on_unknown_categories(apps: dict) -> None:
+    unknown = set(apps) - set(MIME_TYPES_BY_CATEGORY)
+    if unknown:
+        raise infra.SetupError(f"default-apps: unknown categories {', '.join(sorted(unknown))} "
+                               f"(known: terminal, {', '.join(MIME_TYPES_BY_CATEGORY)})")
+
+
+def find_command(desktop_id: str | None) -> str | None:
+    """The app's command; guessed from its id while it is not installed."""
+    if not desktop_id:
+        return None
+    return infra.find_command_of_desktop_entry(desktop_id) or desktop_id.removesuffix(".desktop")

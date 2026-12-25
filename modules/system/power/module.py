@@ -17,64 +17,59 @@ import infrastructure as infra
 
 SCRIPT = Path("/usr/local/bin/arch-setup-power")
 CONFIG = Path("/etc/arch-setup-power.conf")
-UNIT = "arch-setup-power.service"
-SERVICE = Path("/etc/systemd/system") / UNIT
-RULE = Path("/etc/udev/rules.d/90-arch-setup-power.rules")
-
-HEADER = "# Managed by arch-setup (module power).\n"
-
-SERVICE_CONTENT = HEADER + f"""\
-[Unit]
-Description=CPU limit and brightness for the current power source
-StartLimitIntervalSec=0
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart={SCRIPT}
-
-[Install]
-WantedBy=multi-user.target
-"""
-
-RULE_CONTENT = HEADER + f"""\
-ACTION=="change", SUBSYSTEM=="power_supply", ATTR{{type}}=="Mains", RUN+="/usr/bin/systemctl --no-block restart {UNIT}"
-"""
+SERVICE = "arch-setup-power.service"
+SERVICE_FILE = Path("/etc/systemd/system/arch-setup-power.service")
+UDEV_RULE_FILE = Path("/etc/udev/rules.d/90-arch-setup-power.rules")
 
 
 class Module(infra.Module):
-    def _profile(self, name: str) -> str:
-        profile = self.options.get(name) or {}
-        boost, mhz, brightness = (profile.get(k) for k in ("boost", "max_freq_mhz", "brightness"))
-        if type(boost) is not bool:
-            raise infra.SetupError(f"power: {name}.boost must be true or false")
-        if type(mhz) is not int or not 400 <= mhz <= 10000:
-            raise infra.SetupError(f"power: {name}.max_freq_mhz must be a number in MHz, e.g. 2400")
-        if type(brightness) is not int or not 1 <= brightness <= 100:
-            raise infra.SetupError(f"power: {name}.brightness must be 1-100")
-        prefix = name.upper()
-        return f"{prefix}_BOOST={int(boost)}\n{prefix}_MAX_KHZ={mhz * 1000}\n{prefix}_BRIGHTNESS={brightness}\n"
-
     def apply(self):
-        if not self.options.get("enabled", True):
-            self._remove()
-            return
-        config = HEADER + self._profile("ac") + self._profile("battery")
-        changed = infra.write_file(self.ctx, CONFIG, config, sudo=True, mode=0o644)
-        changed |= infra.copy_file(self.ctx, self.dir / "ac-battery.sh", SCRIPT, sudo=True, mode=0o755)
-        if infra.write_file(self.ctx, SERVICE, SERVICE_CONTENT, sudo=True, mode=0o644):
-            self.ctx.run(["systemctl", "daemon-reload"], sudo=True)
-        if infra.write_file(self.ctx, RULE, RULE_CONTENT, sudo=True, mode=0o644):
-            self.ctx.run(["udevadm", "control", "--reload"], sudo=True)
+        if self.options.get("enabled", True):
+            self.install()
+        else:
+            self.uninstall()
+
+    def install(self):
+        changed = self.write_power_limits()
+        changed |= infra.copy_file_if_changed(self.ctx, self.dir / "files/arch-setup-power.sh",
+                                              SCRIPT, sudo=True, mode=0o755)
+        infra.install_systemd_unit_file(
+            self.ctx, self.dir / "files/arch-setup-power.service", SERVICE_FILE)
+        infra.install_udev_rule_file(
+            self.ctx, self.dir / "files/90-arch-setup-power.rules", UDEV_RULE_FILE)
         if changed:
             self.ctx.run([SCRIPT, "--force"], sudo=True, describe="apply power settings now")
-        infra.enable_service(self.ctx, UNIT, now=True)
+        infra.enable_service(self.ctx, SERVICE, now=True)
 
-    def _remove(self):
-        if SERVICE.exists():
-            infra.disable_service(self.ctx, UNIT)
-        removed = [infra.remove_file(self.ctx, path, sudo=True) for path in (RULE, SERVICE, SCRIPT, CONFIG)]
+    def uninstall(self):
+        if SERVICE_FILE.exists():
+            infra.disable_service(self.ctx, SERVICE)
+        files = (UDEV_RULE_FILE, SERVICE_FILE, SCRIPT, CONFIG)
+        removed = [infra.remove_file_if_exists(self.ctx, path, sudo=True) for path in files]
         if any(removed):
-            self.ctx.run(["systemctl", "daemon-reload"], sudo=True)
-            self.ctx.run(["udevadm", "control", "--reload"], sudo=True)
+            infra.reload_systemd_unit_files(self.ctx)
+            infra.reload_udev_rules(self.ctx)
             self.ctx.notice("Power settings removed; reboot to restore the CPU defaults.")
+
+    def write_power_limits(self) -> bool:
+        """The config file that the script reads."""
+        values = {**self.read_limits("ac"), **self.read_limits("battery")}
+        content = infra.render_template(self.dir / "templates/arch-setup-power.conf", values)
+        return infra.write_file_if_changed(self.ctx, CONFIG, content, sudo=True, mode=0o644)
+
+    def read_limits(self, source: str) -> dict[str, int]:
+        """Validated template values for one power source (``ac`` or ``battery``)."""
+        limits = self.options.get(source) or {}
+        boost = limits.get("boost")
+        max_mhz = limits.get("max_freq_mhz")
+        brightness = limits.get("brightness")
+        if type(boost) is not bool:
+            raise infra.SetupError(f"power: {source}.boost must be true or false")
+        if type(max_mhz) is not int or not 400 <= max_mhz <= 10000:
+            raise infra.SetupError(
+                f"power: {source}.max_freq_mhz must be a number in MHz, e.g. 2400")
+        if type(brightness) is not int or not 1 <= brightness <= 100:
+            raise infra.SetupError(f"power: {source}.brightness must be 1-100")
+        return {f"{source}_boost": int(boost),
+                f"{source}_max_khz": max_mhz * 1000,
+                f"{source}_brightness": brightness}

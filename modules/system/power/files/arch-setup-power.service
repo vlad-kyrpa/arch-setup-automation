@@ -1,0 +1,12 @@
+# Managed by arch-setup (module power).
+[Unit]
+Description=CPU limit and brightness for the current power source
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/arch-setup-power
+
+[Install]
+WantedBy=multi-user.target

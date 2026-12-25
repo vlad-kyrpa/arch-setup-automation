@@ -12,22 +12,28 @@ from pathlib import Path
 
 from .context import Context
 from .errors import SetupError
-from .files import copy_file, ensure_block, remove_file, write_file
+from .files import (copy_file_if_changed, remove_file_if_exists, write_file_if_changed,
+                    write_marked_block)
 from .logger import log
 from .paths import MANAGED_CONFIG_DIR, SCRIPTS_DIR, expand_path
 
 ALIASES_FILE = MANAGED_CONFIG_DIR / "aliases.sh"
 ALIAS_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:+-]*$")
 IGNORED_SUFFIXES = {".md", ".txt"}
-NEW_SHELL_NOTICE = "Open a new terminal (or run 'source ~/.bashrc') to load the updated aliases and PATH."
+NEW_SHELL_NOTICE = ("Open a new terminal (or run 'source ~/.bashrc') "
+                    "to load the updated aliases and PATH.")
 
 
-def discover_scripts() -> list[Path]:
+def list_scripts_to_install() -> list[Path]:
     """Files in ./scripts that get installed (dotfiles, _files and docs are ignored)."""
     if not SCRIPTS_DIR.is_dir():
         return []
-    return sorted(p for p in SCRIPTS_DIR.iterdir()
-                  if p.is_file() and not p.name.startswith((".", "_")) and p.suffix not in IGNORED_SUFFIXES)
+    return sorted(path for path in SCRIPTS_DIR.iterdir() if _is_script_to_install(path))
+
+
+def _is_script_to_install(path: Path) -> bool:
+    return (path.is_file() and not path.name.startswith((".", "_"))
+            and path.suffix not in IGNORED_SUFFIXES)
 
 
 def install_scripts(ctx: Context) -> dict[str, str]:
@@ -39,7 +45,7 @@ def install_scripts(ctx: Context) -> dict[str, str]:
     cfg = ctx.config.shell["scripts"]
     target_dir = expand_path(cfg["target_dir"])
     overrides: dict = cfg.get("aliases") or {}
-    scripts = discover_scripts()
+    scripts = list_scripts_to_install()
     names = {p.name for p in scripts}
 
     for key in set(overrides) - names:
@@ -48,7 +54,7 @@ def install_scripts(ctx: Context) -> dict[str, str]:
     aliases: dict[str, str] = {}
     for script in scripts:
         dest = target_dir / script.name
-        copy_file(ctx, script, dest, mode=0o755)
+        copy_file_if_changed(ctx, script, dest, mode=0o755)
         alias = overrides.get(script.name, script.stem)
         if alias:
             aliases[str(alias)] = str(dest)
@@ -56,7 +62,7 @@ def install_scripts(ctx: Context) -> dict[str, str]:
     if target_dir.is_dir():
         for stale in target_dir.iterdir():
             if stale.name not in names:
-                remove_file(ctx, stale)
+                remove_file_if_exists(ctx, stale)
     return aliases
 
 
@@ -68,7 +74,7 @@ def render_aliases(aliases: dict[str, str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def ensure_path_entry(ctx: Context, directory, block_id: str) -> bool:
+def add_directory_to_path(ctx: Context, directory, block_id: str) -> bool:
     """Put ``directory`` on PATH: for new shells through a marked block in
     every ``shell.rc_files`` entry, and for the rest of this run through
     os.environ, so later steps can find what was just installed there."""
@@ -77,17 +83,19 @@ def ensure_path_entry(ctx: Context, directory, block_id: str) -> bool:
     if str(directory) not in entries:
         os.environ["PATH"] = os.pathsep.join([str(directory), *entries])
     home = str(expand_path("~"))
-    shown = "$HOME" + str(directory)[len(home):] if str(directory).startswith(home) else str(directory)
+    shown = str(directory)
+    if shown.startswith(home):
+        shown = "$HOME" + shown.removeprefix(home)
     snippet = f'case ":$PATH:" in *":{shown}:"*) ;; *) export PATH="{shown}:$PATH" ;; esac'
     changed = False
     for rc in ctx.config.shell["rc_files"]:
-        changed |= ensure_block(ctx, rc, f"path {block_id}", snippet)
+        changed |= write_marked_block(ctx, rc, f"path {block_id}", snippet)
     if changed:
         ctx.notice(NEW_SHELL_NOTICE)
     return changed
 
 
-def setup_shell(ctx: Context) -> None:
+def install_aliases_and_scripts(ctx: Context) -> None:
     cfg = ctx.config.shell
     aliases = ctx.config.aliases
     for name, command in install_scripts(ctx).items():
@@ -99,9 +107,9 @@ def setup_shell(ctx: Context) -> None:
     if invalid:
         raise SetupError(f"invalid alias name(s): {', '.join(invalid)}")
 
-    changed = write_file(ctx, ALIASES_FILE, render_aliases(aliases))
+    changed = write_file_if_changed(ctx, ALIASES_FILE, render_aliases(aliases))
     source_line = f'[ -f "{ALIASES_FILE}" ] && . "{ALIASES_FILE}"'
     for rc in cfg["rc_files"]:
-        changed |= ensure_block(ctx, rc, "aliases", source_line)
+        changed |= write_marked_block(ctx, rc, "aliases", source_line)
     if changed:
         ctx.notice(NEW_SHELL_NOTICE)

@@ -22,38 +22,64 @@ CONFIG = "~/.config/alacritty/alacritty.toml"
 THEMES = "~/.config/alacritty/themes"
 
 
+HEADER = "# Managed by arch-setup (module alacritty); edit its config.yaml instead."
+
+
 class Module(infra.Module):
     requires = ("alacritty",)
 
     def apply(self):
-        available = {p.stem: p for p in sorted((self.dir / "themes").glob("*.toml"))}
-        for src in available.values():
-            infra.copy_file(self.ctx, src, f"{THEMES}/{src.name}", mode=0o644)
+        self.install_themes()
+        self.write_config()
 
-        self.render("templates/colors.toml", f"{THEMES}/{self.theme['palette']}.toml")
+    def install_themes(self):
+        for theme_file in sorted((self.dir / "themes").glob("*.toml")):
+            infra.copy_file_if_changed(self.ctx, theme_file, f"{THEMES}/{theme_file.name}",
+                                       mode=0o644)
+        self.write_file_from_palette_template("templates/colors.toml",
+                                              f"{THEMES}/{self.theme['palette']}.toml")
 
+    def write_config(self):
         theme = self.options.get("theme", self.theme["palette"])
-        if theme and theme not in available and not self.dry_run \
-                and not infra.expand_path(f"{THEMES}/{theme}.toml").is_file():
-            self.log.warning("alacritty theme '%s' not found in %s (bundled: %s)", theme, THEMES, ", ".join(available))
-        font = self.options.get("font") or {}
-        padding = self.options.get("padding") or {"x": 8, "y": 8}
-
-        lines = ["# Managed by arch-setup (module alacritty); edit its config.yaml instead.", ""]
-        if theme:
-            lines += ["[general]", f'import = ["{THEMES}/{theme}.toml"]', ""]
-        lines += [
-            "[window]",
-            f"opacity = {float(self.options.get('opacity', 1.0))}",
-            f"padding = {{ x = {int(padding.get('x', 8))}, y = {int(padding.get('y', 8))} }}",
-            "dynamic_padding = true",
-            "",
-            "[font]",
-            f"size = {float(font.get('size', 11))}",
-            f'normal = {{ family = "{font.get("family", "JetBrainsMono Nerd Font")}" }}',
-            "",
+        self.warn_if_theme_is_missing(theme)
+        sections = [
+            HEADER,
+            self.format_general_section(theme),
+            self.format_window_section(),
+            self.format_font_section(),
+            (self.options.get("extra") or "").strip(),
         ]
-        extra = (self.options.get("extra") or "").strip()
-        if extra:
-            lines += [extra, ""]
-        infra.write_file(self.ctx, CONFIG, "\n".join(lines), mode=0o644, backup=True)
+        content = "\n\n".join(section for section in sections if section) + "\n"
+        infra.write_file_if_changed(self.ctx, CONFIG, content, mode=0o644, backup=True)
+
+    def warn_if_theme_is_missing(self, theme: str):
+        is_installed = infra.expand_path(f"{THEMES}/{theme}.toml").is_file()
+        if theme and not is_installed and not self.dry_run:
+            self.log.warning("alacritty theme '%s' not found in %s", theme, THEMES)
+
+    # -- sections of alacritty.toml ------------------------------------------------
+    def format_general_section(self, theme: str) -> str:
+        if not theme:
+            return ""
+        return f'[general]\nimport = ["{THEMES}/{theme}.toml"]'
+
+    def format_window_section(self) -> str:
+        opacity = float(self.options.get("opacity", 1.0))
+        padding = self.options.get("padding") or {}
+        x, y = int(padding.get("x", 8)), int(padding.get("y", 8))
+        return "\n".join([
+            "[window]",
+            f"opacity = {opacity}",
+            f"padding = {{ x = {x}, y = {y} }}",
+            "dynamic_padding = true",
+        ])
+
+    def format_font_section(self) -> str:
+        font = self.options.get("font") or {}
+        size = float(font.get("size", 11))
+        family = font.get("family", "JetBrainsMono Nerd Font")
+        return "\n".join([
+            "[font]",
+            f"size = {size}",
+            f'normal = {{ family = "{family}" }}',
+        ])

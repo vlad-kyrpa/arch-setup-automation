@@ -5,6 +5,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from .live_status_line import enable_live_status_line, format_duration
 from .paths import LOG_DIR
 
 KEEP_LOGS = 30
@@ -42,10 +43,12 @@ def setup_logging(verbose: bool = False) -> Path:
     console.setLevel(logging.DEBUG if verbose else logging.INFO)
     console.setFormatter(_ConsoleFormatter(color=sys.stdout.isatty()))
     log.addHandler(console)
+    enable_live_status_line(sys.stdout.isatty() and not verbose)
 
     file_handler = logging.FileHandler(path, encoding="utf-8")
     file_handler.setLevel(logging.DEBUG)
-    file_handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s [%(name)s] %(message)s", "%H:%M:%S"))
+    file_handler.setFormatter(logging.Formatter(
+        "%(asctime)s %(levelname)-7s [%(name)s] %(message)s", "%H:%M:%S"))
     log.addHandler(file_handler)
 
     latest = LOG_DIR / "latest.log"
@@ -68,7 +71,7 @@ def print_summary(results, dry_run: bool, log_path: Path) -> None:
     log.info("==> Summary%s", " (dry run, nothing was changed)" if dry_run else "")
     for r in results:
         note = f"  {r.note}" if r.note else ""
-        log.info("  %-*s  %-12s %6.1fs%s", width, r.name, r.status, r.duration, note)
+        log.info("  %-*s  %-12s %7s%s", width, r.name, r.status, format_duration(r.duration), note)
     counts: dict[str, int] = {}
     for r in results:
         counts[r.status] = counts.get(r.status, 0) + 1

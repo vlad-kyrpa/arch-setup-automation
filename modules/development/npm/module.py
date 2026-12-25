@@ -17,7 +17,63 @@ import infrastructure as infra
 DEFAULT_PREFIX = "~/.local/share/npm"
 
 
-def parse_json(output: str) -> dict:
+class Module(infra.Module):
+    requires = ("npm",)
+
+    def apply(self):
+        self.prefix = infra.expand_path(self.options.get("prefix", DEFAULT_PREFIX))
+        packages = list(self.options.get("packages") or [])
+        if not shutil.which("npm"):  # only in dry-run: the packages stage installs it
+            self.record_planned_changes(packages)
+            return
+
+        self.set_npm_prefix()
+        infra.add_directory_to_path(self.ctx, self.prefix / "bin", "npm")
+        installed = self.read_installed_packages()
+        self.install_packages([name for name in packages if name not in installed])
+        if self.ctx.update:
+            self.upgrade_outdated_packages([name for name in packages if name in installed])
+
+    def record_planned_changes(self, packages: list[str]):
+        self.ctx.record_change(f"set npm prefix to {self.prefix}")
+        for name in packages:
+            self.ctx.record_change(f"npm install -g {name}")
+        infra.add_directory_to_path(self.ctx, self.prefix / "bin", "npm")
+
+    def set_npm_prefix(self):
+        current = self.ctx.query(["npm", "config", "get", "prefix"]).stdout.strip()
+        if current != str(self.prefix):
+            self.ctx.run(["npm", "config", "set", "prefix", self.prefix],
+                         describe=f"set npm prefix to {self.prefix} (was {current})")
+
+    def read_installed_packages(self) -> set[str]:
+        listed = self.query_npm_json("ls", "--depth=0")
+        return set(listed.get("dependencies") or {})
+
+    def install_packages(self, names: list[str]):
+        if names:
+            self.ctx.run(["npm", "install", *self.global_options, *names],
+                         describe=f"npm install -g {' '.join(names)}")
+
+    def upgrade_outdated_packages(self, names: list[str]):
+        all_outdated = self.query_npm_json("outdated")
+        outdated = [name for name in names if name in all_outdated]
+        if outdated:
+            self.ctx.run(["npm", "install", *self.global_options,
+                          *(f"{name}@latest" for name in outdated)],
+                         describe=f"npm upgrade {' '.join(outdated)}")
+
+    @property
+    def global_options(self) -> list[str]:
+        # In dry-run the prefix may not be set yet, so it is always passed explicitly.
+        return ["-g", "--prefix", str(self.prefix)]
+
+    def query_npm_json(self, *args: str) -> dict:
+        output = self.ctx.query(["npm", *args, "--json", *self.global_options]).stdout
+        return parse_json_surrounded_by_text(output)
+
+
+def parse_json_surrounded_by_text(output: str) -> dict:
     """Command output includes stderr, so npm warnings may surround the JSON."""
     start, end = output.find("{"), output.rfind("}")
     if start == -1 or end < start:
@@ -26,43 +82,3 @@ def parse_json(output: str) -> dict:
         return json.loads(output[start:end + 1])
     except json.JSONDecodeError:
         return {}
-
-
-class Module(infra.Module):
-    requires = ("npm",)
-
-    def apply(self):
-        prefix = infra.expand_path(self.options.get("prefix", DEFAULT_PREFIX))
-        packages: list[str] = list(self.options.get("packages") or [])
-
-        if not shutil.which("npm"):
-            # Only possible in dry-run: npm is installed by the packages stage.
-            self.ctx.change(f"set npm prefix to {prefix}")
-            for name in packages:
-                self.ctx.change(f"npm install -g {name}")
-            infra.ensure_path_entry(self.ctx, prefix / "bin", "npm")
-            return
-
-        current = self.ctx.query(["npm", "config", "get", "prefix"]).stdout.strip()
-        if current != str(prefix):
-            self.ctx.run(["npm", "config", "set", "prefix", str(prefix)],
-                         describe=f"set npm prefix to {prefix} (was {current})")
-        infra.ensure_path_entry(self.ctx, prefix / "bin", "npm")
-
-        # In dry-run the prefix may not be set yet, so query with it explicitly.
-        env_prefix = ["--prefix", str(prefix)]
-        listed = self.ctx.query(["npm", "ls", "-g", "--depth=0", "--json", *env_prefix]).stdout
-        installed = set((parse_json(listed).get("dependencies") or {}).keys())
-
-        missing = [name for name in packages if name not in installed]
-        if missing:
-            self.ctx.run(["npm", "install", "-g", *env_prefix, *missing],
-                         describe=f"npm install -g {' '.join(missing)}")
-
-        if self.ctx.update:
-            present = [name for name in packages if name in installed]
-            outdated_json = self.ctx.query(["npm", "outdated", "-g", "--json", *env_prefix]).stdout
-            outdated = [name for name in present if name in parse_json(outdated_json)]
-            if outdated:
-                self.ctx.run(["npm", "install", "-g", *env_prefix, *(f"{name}@latest" for name in outdated)],
-                             describe=f"npm upgrade {' '.join(outdated)}")

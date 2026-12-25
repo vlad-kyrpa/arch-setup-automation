@@ -19,9 +19,12 @@ class Module(infra.Module):
         self.log.debug("using font %s", font)
 
         # Bundled files live in this folder:
-        # infra.copy_file(self.ctx, self.dir / "config.ini", "~/.config/some-package/config.ini", backup=True)
-        # infra.write_file(self.ctx, "/etc/some-package.conf", f"font={font}\n", sudo=True)
-        # self.render("templates/colors.conf", "~/.config/some-package/colors.conf")   # global palette
+        # infra.copy_file_if_changed(self.ctx, self.dir / "files/config.ini",
+        #                            "~/.config/some-package/config.ini", backup=True)
+        # infra.write_file_if_changed(self.ctx, "/etc/some-package.conf", content, sudo=True)
+        # Colors from the global palette:
+        # self.write_file_from_palette_template("templates/colors.conf",
+        #                                       "~/.config/some-package/colors.conf")
 
         # Commands that change the system go through ctx.run (skipped in dry-run);
         # read-only checks through ctx.query (always run):

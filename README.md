@@ -83,7 +83,7 @@ errors and assigns it one status:
 | `failed`       | The step raised an error. Other steps still run unless `--fail-fast` is set.                                                                          |
 
 A step doesn't report its own status. Every helper that changes something
-calls `ctx.change(...)`. A step that recorded no changes is `ok`, and a step
+calls `ctx.record_change(...)`. A step that recorded no changes is `ok`, and a step
 that recorded any is `changed` (or `would change`). This gives modules dry-run
 support and correct summaries without extra code.
 
@@ -144,19 +144,27 @@ modules/<group>/<name>/       one app or topic, self-contained
 modules/_template/            documented skeleton to copy
 themes/                       shared color palettes (theme.palette)
 scripts/                      your terminal scripts; each gets installed and aliased
-infrastructure/               shared infrastructure, no app-specific code
+infrastructure/               shared code, nothing app-specific; one file per topic
   __init__.py                 public API: `import infrastructure as infra`
-  config.py                   global + module config: schema, defaults, validation, ${theme.*}
-  modules.py                  Module base class, module loading, module steps
+  config.py                   the global config.yaml: defaults, enabled modules
+  module_config.py            a module's config.yaml: schema and validation
+  config_helpers.py           reading, merging and checking YAML, ${theme.*}
+  modules.py                  Module base class, loading module.py, module steps
   context.py                  Context: run/query, dry-run, change tracking, steps, sudo keep-alive
-  packages.py                 pacman/AUR install, system update, cleanup
-  services.py                 systemd units, user groups
-  files.py                    write_file, copy_file, symlink, ensure_block, ensure_line, ...
-  desktop.py                  xfconf, autostart entries, hotkey backends
-  theme.py                    palette loading, template rendering
-  shell.py                    aliases file, script seeding, rc-file integration
-  preflight.py                checks before anything changes
-  paths.py, errors.py, logger.py
+  packages.py                 pacman/AUR install, system upgrade, cleanup
+  services.py                 systemd units, udev rules, user groups
+  files.py                    write, copy, link, remove files; marked blocks
+  ini_files.py                change single values in key=value files
+  templates.py                render templates, the shared color palette
+  desktop_entries.py          .desktop files: launchers, autostart
+  xfconf.py, gsettings.py     desktop settings
+  desktop_session.py          is a desktop running?
+  hotkeys.py                  hotkeys stage and its backends
+  git.py                      clone, inspect and fast-forward repositories
+  environment.py              login environment variables
+  live_status_line.py         progress of slow commands on the console
+  shell.py                    aliases file, script seeding, PATH entries
+  preflight.py, paths.py, errors.py, logger.py
 ```
 
 `./setup.sh --list` shows every module, its description and its steps.
@@ -319,8 +327,10 @@ values under `overrides:`, and run `./setup.sh -c laptop.yaml`.
        requires = ("foo",)         # skipped unless this module lists foo
 
        def apply(self):
-           infra.copy_file(self.ctx, self.dir / "foo.ini", "~/.config/foo/foo.ini", backup=True)
-           self.render("templates/colors.conf", "~/.config/foo/colors.conf")
+           infra.copy_file_if_changed(self.ctx, self.dir / "files/foo.ini",
+                                      "~/.config/foo/foo.ini", backup=True)
+           self.write_file_from_palette_template("templates/colors.conf",
+                                                 "~/.config/foo/colors.conf")
    ```
 
 4. **Check it**: run `./setup.sh --dry-run --only foo -v`, then
@@ -333,17 +343,17 @@ values under `overrides:`, and run `./setup.sh -c laptop.yaml`.
 | -------------------------- | ------- |
 | `steps` (class attr)       | Methods to run, in order; default `("apply",)`. Each is its own line in the summary, and one failing doesn't stop the others. |
 | `requires` (class attr)    | Packages every step needs. They must be in the module's own config.yaml and, outside dry-run, be installed. Otherwise the steps are `skipped`. |
-| `self.require(*packages)`  | The same check for a single step. |
-| `self.render(template, target)` | Writes `target` from a template in the module folder, filled with the global palette: `$base00` … `$base0F`, `$base00_hex`, `$name`, `$slug`; `$$` is a literal dollar. |
+| `self.skip_step_unless_packages_installed(*packages)`  | The same check for a single step. |
+| `self.write_file_from_palette_template(template, target)` | Writes `target` from a template in the module folder, filled with the global palette: `$base00` … `$base0F`, `$base00_hex`, `$name`, `$slug`; `$$` is a literal dollar. |
 | `self.options`             | The `options:` mapping from the module's config.yaml (`{}` if none). |
 | `self.theme`               | The global `theme:` section. |
 | `self.dir`                 | The module's folder, for bundled files. |
-| `self.ctx`                 | The `Context`: `dry_run`, `update` (False with `--no-update`; honour it when upgrading software pacman doesn't manage), `run()`, `query()`, `change()`. |
+| `self.ctx`                 | The `Context`: `dry_run`, `update` (False with `--no-update`; honour it when upgrading software pacman doesn't manage), `run()`, `query()`, `record_change()`. |
 | `self.log`                 | A logger named after the module. Messages go to the console and the run log. |
 
 Don't name a step after one of these members.
 
-Raise `infra.Skip("reason")` when a step can't run yet, for example when
+Raise `infra.SkipStep("reason")` when a step can't run yet, for example when
 it needs a desktop session. Raise `infra.SetupError("message")` for a failure
 that should be shown without a traceback. Any other exception is caught too:
 the step is marked `failed`, and the traceback goes to the log file.
@@ -352,15 +362,16 @@ the step is marked `failed`, and the traceback goes to the log file.
 
 Put code in `infrastructure/` when more than one module would use it:
 
-- **A new helper**, for example `ensure_git_clone`: add it to the right file
+- **A new function**. Name it after exactly what it does, for example
+  `set_push_url_if_different`: add it to the right file
   in `infrastructure/` and export it from `infrastructure/__init__.py`. Follow
-  the pattern in `files.py`: check the current state, `ctx.change(...)`, return
+  the pattern in `files.py`: check the current state, `ctx.record_change(...)`, return
   early in dry-run, then act.
 - **A new hotkey backend**, for example for another window manager: write
-  `def _mywm_hotkeys(ctx, spec)` in `desktop.py`, register it in
+  `def _mywm_hotkeys(ctx, spec)` in `hotkeys.py`, register it in
   `HOTKEY_BACKENDS`, and set `settings.hotkeys_backend: mywm`.
 - **A new module config key**: add it to `MODULE_KEYS` and `ModuleConfig` in
-  `config.py`, parse it in `_load_module`, and use it in `module_steps()`
+  `module_config.py`, parse it in `load_module_config`, and use it in `list_module_steps()`
   (`modules.py`) or `build_plan()` (`main.py`).
 - **A new stage**: write the function in `infrastructure/`, add the stage name
   to `STAGES` in `main.py`, and add it to `build_plan()` in the right position.
@@ -371,17 +382,22 @@ Everything below is importable from `infrastructure`. Every helper takes the
 `Context` as its first argument, and every helper that changes something
 respects dry-run and records its changes.
 
-| Area     | Functions                                                                                                                                                                                                                               |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Commands | `ctx.run(cmd, sudo=, describe=, cwd=, env=, interactive=)`, `ctx.query(cmd, sudo=)`, `ctx.change(msg)`                                                                                                                                  |
-| Notices  | `ctx.notice(msg)`: queue an action for the user (log out, reboot, …). Printed once under "Next steps" after the summary, followed by every skipped, missing or failed step                                                                 |
-| Packages | `install_packages(ctx, names, aur=False)`, `is_installed(ctx, name)`, `installed_packages(ctx)`, `ensure_aur_helper(ctx)`                                                                                                               |
-| Services | `enable_service(ctx, unit, user=False, now=False)`, `disable_service(...)`, `ensure_user_in_group(ctx, group)`                                                                                                                          |
-| Files    | `write_file(ctx, path, content, mode=, sudo=, backup=)`, `copy_file(ctx, src, dest, ...)`, `symlink(ctx, target, link)`, `ensure_block(ctx, path, id, content)`, `ensure_line(ctx, path, line)`, `ensure_mode(...)`, `remove_file(...)` |
-| Desktop  | `xfconf_get(ctx, channel, prop)`, `xfconf_set(ctx, channel, prop, value)`, `require_xfconf()`, `has_desktop_session()`                                                                                                                  |
-| Shell    | `ensure_path_entry(ctx, directory, block_id)`: adds a directory to PATH in every `shell.rc_files` entry and for the rest of the run                                                                                                      |
-| Errors   | `SetupError`, `ConfigError`, `CommandError`, `Skip(reason)`                                                                                                                                                                             |
-| Paths    | `REPO_DIR`, `MODULES_DIR`, `SCRIPTS_DIR`, `THEMES_DIR`, `HOME`, `expand_path(p)` |
+| Area | Functions |
+| ---- | --------- |
+| Commands | `ctx.run(cmd, sudo=, describe=, cwd=, env=, interactive=)`, `ctx.query(cmd, sudo=)`, `ctx.record_change(msg)` |
+| Notices | `ctx.notice(msg)`: queue an action for the user (log out, reboot, …). Printed once under "Next steps" after the summary, followed by every skipped or failed step |
+| Files | `write_file_if_changed`, `copy_file_if_changed`, `remove_file_if_exists`, `create_symlink`, `set_file_mode_if_different`, `move_to_timestamped_backup`, `read_text_or_empty` |
+| Parts of files | `write_marked_block`, `append_line_if_missing`; on text: `set_ini_values`, `replace_documented_ini_values` |
+| Templates | `render_template(path, values)`, `load_global_palette(ctx)` |
+| Packages | `install_missing_packages`, `is_package_installed`, `read_installed_packages`, `install_aur_helper_if_missing` |
+| Services | `enable_service`, `disable_service`, `install_systemd_unit_file`, `install_udev_rule_file`, `reload_systemd_unit_files`, `reload_udev_rules`, `add_user_to_group` |
+| Xfconf | `set_xfconf_property`, `read_xfconf_property`, `remove_xfconf_property`, `read_xfconf_int_list`, `write_xfconf_int_list`, `read_xfconf_subtree`, `is_xfconf_available`, `skip_step_unless_xfconf_available` |
+| Gsettings | `set_gsettings_value`, `read_gsettings_value`, `is_gsettings_available` |
+| Desktop | `format_desktop_entry`, `find_command_of_desktop_entry`, `is_desktop_session_running` |
+| Git | `clone_repository`, `download_single_commit`, `is_same_repository_url`, `GitRepository(ctx, path)` |
+| Shell | `add_directory_to_path(ctx, directory, block_id)`: in every `shell.rc_files` entry and for the rest of the run; `set_login_environment_variable(ctx, key, value)` |
+| Errors | `SetupError`, `ConfigError`, `CommandError`, `SkipStep(reason)` |
+| Paths | `REPO_DIR`, `MODULES_DIR`, `SCRIPTS_DIR`, `THEMES_DIR`, `HOME`, `expand_path(p)` |
 
 Paths given to helpers may use `~` and `$VARS`. Pass `sudo=True` for paths
 outside your home.
@@ -396,7 +412,7 @@ outside your home.
    current state first. For example, `ctx.query(["npm", "ls", "-g", pkg])`
    before `ctx.run(["npm", "i", "-g", pkg])`.
 3. **Own whole files, or a marked block.** Don't append lines to user files
-   without a check. Use `ensure_block` or `ensure_line`.
+   without a check. Use `write_marked_block` or `append_line_if_missing`.
 4. **Keep modules independent of each other.** They run after all packages and
    services are in place. Share values through the global `theme:`, not by
    reading another module's files.
@@ -404,6 +420,11 @@ outside your home.
    `skipped`.
 
 ## Logs and troubleshooting
+
+The console shows each step with its position (`[ 5/31]`), its changes and its
+result. While a command takes longer than a second, a line that updates in place
+shows the elapsed time and the command's latest output. It only appears on a
+terminal and without `-v`.
 
 Each run writes a detailed log to
 `~/.local/state/arch-setup/logs/<timestamp>.log`. `latest.log` links to the

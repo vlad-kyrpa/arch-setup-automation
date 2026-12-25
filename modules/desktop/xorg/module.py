@@ -13,20 +13,46 @@ from pathlib import Path
 
 import infrastructure as infra
 
-XORG_CONF = Path("/etc/X11/xorg.conf.d")
-
-SWCURSOR = """\
-# Managed by arch-setup (module xorg).
-# Draw the mouse pointer in software: the hardware cursor is invisible here.
-Section "Device"
-    Identifier "modesetting-swcursor"
-    Driver     "modesetting"
-    Option     "SWcursor" "true"
-EndSection
-"""
+SOFTWARE_CURSOR_CONFIG = Path("/etc/X11/xorg.conf.d/20-swcursor.conf")
+KEYBOARD_CONFIG = Path("/etc/X11/xorg.conf.d/00-keyboard.conf")
 
 
-def render_keyboard(layouts: list[str], variants: list[str], options: list[str]) -> str:
+class Module(infra.Module):
+    steps = ("software_cursor", "keyboard")
+    requires = ("xorg-server",)
+
+    def software_cursor(self):
+        if not self.options.get("software_cursor", False):
+            infra.remove_file_if_exists(self.ctx, SOFTWARE_CURSOR_CONFIG, sudo=True)
+            return
+        changed = infra.copy_file_if_changed(self.ctx, self.dir / "files/20-swcursor.conf",
+                                             SOFTWARE_CURSOR_CONFIG, sudo=True, mode=0o644)
+        if changed:
+            self.ctx.notice("Software cursor configured; log out and back in (or reboot) "
+                            "to see the pointer.")
+
+    def keyboard(self):
+        keyboard = self.options.get("keyboard")
+        if not keyboard:
+            return
+        layouts = list_as_strings(keyboard.get("layouts")) or ["us"]
+        variants = list_as_strings(keyboard.get("variants"))
+        options = list_as_strings(keyboard.get("options"))
+        if variants and len(variants) != len(layouts):
+            raise infra.SetupError(
+                f"keyboard: {len(variants)} variants for {len(layouts)} layouts")
+
+        content = format_keyboard_config(layouts, variants, options)
+        if infra.write_file_if_changed(self.ctx, KEYBOARD_CONFIG, content,
+                                       sudo=True, mode=0o644, backup=True):
+            self.ctx.notice("Keyboard layouts changed; log out and back in to use them.")
+
+
+def list_as_strings(values: list | None) -> list[str]:
+    return [str(value) for value in values or []]
+
+
+def format_keyboard_config(layouts: list[str], variants: list[str], options: list[str]) -> str:
     lines = [
         "# Managed by arch-setup (module xorg).",
         'Section "InputClass"',
@@ -40,28 +66,3 @@ def render_keyboard(layouts: list[str], variants: list[str], options: list[str])
         lines.append(f'    Option "XkbOptions" "{",".join(options)}"')
     lines.append("EndSection")
     return "\n".join(lines) + "\n"
-
-
-class Module(infra.Module):
-    steps = ("software_cursor", "keyboard")
-    requires = ("xorg-server",)
-
-    def software_cursor(self):
-        path = XORG_CONF / "20-swcursor.conf"
-        if not self.options.get("software_cursor", False):
-            infra.remove_file(self.ctx, path, sudo=True)
-        elif infra.write_file(self.ctx, path, SWCURSOR, sudo=True, mode=0o644):
-            self.ctx.notice("Software cursor configured; log out and back in (or reboot) to see the pointer.")
-
-    def keyboard(self):
-        keyboard = self.options.get("keyboard")
-        if not keyboard:
-            return
-        layouts = [str(x) for x in keyboard.get("layouts") or ["us"]]
-        variants = [str(x) for x in keyboard.get("variants") or []]
-        options = [str(x) for x in keyboard.get("options") or []]
-        if variants and len(variants) != len(layouts):
-            raise infra.SetupError(f"keyboard: {len(variants)} variants for {len(layouts)} layouts")
-        if infra.write_file(self.ctx, XORG_CONF / "00-keyboard.conf", render_keyboard(layouts, variants, options),
-                            sudo=True, mode=0o644, backup=True):
-            self.ctx.notice("Keyboard layouts changed; log out and back in to use them.")

@@ -28,150 +28,157 @@ unless ``replace_existing: true``; it is then moved to a timestamped backup.
       sync_plugins: true                                # default
 """
 
-import re
 import shutil
 from pathlib import Path
 
 import infrastructure as infra
-from infrastructure.files import backup_path
 
 STARTER = "https://github.com/LazyVim/starter"
 DEFAULT_PATH = "~/.config/nvim"
-LAZY = "lua/config/lazy.lua"
-
-
-def normalize_url(url: str) -> str:
-    """'git@github.com:u/r.git', 'https://github.com/u/r/' -> 'github.com/u/r'."""
-    url = url.strip().rstrip("/")
-    url = re.sub(r"\.git$", "", url)
-    url = re.sub(r"^[a-z+]+://", "", url)   # scheme
-    url = re.sub(r"^[^@/]+@", "", url)      # user / token
-    return url.replace(":", "/", 1)         # scp-style host:path
+LAZYVIM_MARKER = "lua/config/lazy.lua"
 
 
 class Module(infra.Module):
     steps = ("config", "colors")
     requires = ("neovim", "git")
 
+    # -- options -------------------------------------------------------------------
     @property
     def path(self) -> Path:
         return infra.expand_path(self.options.get("path", DEFAULT_PATH))
 
+    @property
+    def own_repository(self) -> str:
+        return (self.options.get("repository") or "").strip()
+
+    @property
+    def repository(self) -> str:
+        return self.own_repository or STARTER
+
+    @property
+    def branch(self) -> str | None:
+        return self.options.get("branch") if self.own_repository else None
+
+    @property
+    def keeps_git_history(self) -> bool:
+        """The starter is always detached from git, whatever ``track`` says."""
+        return bool(self.own_repository) and bool(self.options.get("track", True))
+
+    # -- steps ---------------------------------------------------------------------
+    def config(self):
+        if is_missing_or_empty(self.path):
+            self.clone_config()
+        elif self.is_cloned_from_repository():
+            if self.keeps_git_history:
+                self.update_clone()
+        elif not self.is_detached_starter():
+            self.replace_foreign_config()
+
     def colors(self):
         """Colors from the global palette (mini.base16), as a LazyVim plugin spec."""
-        # Don't create a half config that would make the config step refuse
-        # the folder later.
-        if not self.dry_run and not (self.path / LAZY).exists():
-            raise infra.Skip(f"{self.path / LAZY} does not exist yet")
-        self.render("templates/colorscheme.lua", self.path / "lua/plugins/colorscheme.lua")
+        # Don't create a half config that would make the config step refuse the folder later.
+        marker = self.path / LAZYVIM_MARKER
+        if not self.dry_run and not marker.exists():
+            raise infra.SkipStep(f"{marker} does not exist yet")
+        self.write_file_from_palette_template("templates/colorscheme.lua",
+                                              self.path / "lua/plugins/colorscheme.lua")
 
-    def config(self):
-        # No (or an empty) repository: default LazyVim setup from the starter,
-        # detached from git, whatever `track` says.
-        own_repo = (self.options.get("repository") or "").strip()
-        self.repository = own_repo or STARTER
-        self.branch = self.options.get("branch") if own_repo else None
-        self.track = bool(own_repo) and bool(self.options.get("track", True))
+    # -- what is at `path` now -------------------------------------------------------
+    @property
+    def clone(self) -> infra.GitRepository:
+        return infra.GitRepository(self.ctx, self.path)
 
-        if not self.path.exists() or not any(self.path.iterdir()):
-            self.clone()
-            return
+    def is_cloned_from_repository(self) -> bool:
+        origin = self.clone.read_origin_url()
+        return bool(origin) and infra.is_same_repository_url(origin, self.repository)
 
-        origin = self.origin()
-        if origin and normalize_url(origin) == normalize_url(self.repository):
-            if self.track:
-                self.set_push_url()
-                if self.ctx.update:
-                    self.pull()
-            return
-        if not self.track and origin is None and (self.path / LAZY).is_file():
-            return  # the starter was installed earlier and detached from git
+    def is_detached_starter(self) -> bool:
+        """The starter was installed earlier and detached from git."""
+        return (not self.keeps_git_history and self.clone.read_origin_url() is None
+                and (self.path / LAZYVIM_MARKER).is_file())
 
-        found = f"origin {origin}" if origin else "not from this repository"
-        if not self.options.get("replace_existing", False):
-            raise infra.Skip(f"{self.path} holds a different config ({found}); move it away "
-                             "or set replace_existing: true to back it up and replace it")
-        backup = backup_path(self.path)
-        self.ctx.change(f"move existing {self.path} to {backup.name}")
-        if not self.dry_run:
-            self.path.rename(backup)
-        self.ctx.notice(f"Your previous Neovim config was moved to {backup}.")
-        self.clone()
-
-    # -- git -------------------------------------------------------------------
-    def git(self, *args) -> list[str]:
-        return ["git", "-C", str(self.path), *args]
-
-    def origin(self) -> str | None:
-        if not (self.path / ".git").exists():
-            return None
-        result = self.ctx.query(self.git("remote", "get-url", "origin"))
-        return result.stdout.strip() if result.returncode == 0 else None
-
-    def clone(self) -> None:
-        cmd = ["git", "clone"]
-        if self.branch:
-            cmd += ["--branch", self.branch]
-        if not self.track:
-            cmd += ["--depth", "1"]
-        self.ctx.run([*cmd, self.repository, str(self.path)],
-                     describe=f"clone {self.repository} into {self.path}")
+    # -- installing ----------------------------------------------------------------
+    def clone_config(self):
+        infra.clone_repository(self.ctx, self.repository, self.path, branch=self.branch,
+                               latest_commit_only=not self.keeps_git_history)
         if self.dry_run:
             return
-        if self.track:
+        if self.keeps_git_history:
             self.set_push_url()
         else:
             shutil.rmtree(self.path / ".git")
         self.install_plugins()
 
-    def set_push_url(self) -> None:
+    def replace_foreign_config(self):
+        if not self.options.get("replace_existing", False):
+            origin = self.clone.read_origin_url()
+            found = f"origin {origin}" if origin else "not from this repository"
+            raise infra.SkipStep(
+                f"{self.path} holds a different config ({found}); move it away "
+                "or set replace_existing: true to back it up and replace it")
+        backup = infra.move_to_timestamped_backup(self.ctx, self.path)
+        self.ctx.notice(f"Your previous Neovim config was moved to {backup}.")
+        self.clone_config()
+
+    def set_push_url(self):
         push_url = self.options.get("push_url")
-        if not push_url:
-            return
-        current = self.ctx.query(self.git("remote", "get-url", "--push", "origin")).stdout.strip()
-        if current != push_url:
-            self.ctx.run(self.git("remote", "set-url", "--push", "origin", push_url),
-                         describe=f"push {self.path} to {push_url}")
+        if push_url:
+            self.clone.set_push_url_if_different(push_url)
 
-    def pull(self) -> None:
-        """Fast-forward to the remote branch. Never merges, rebases or
-        discards anything: other situations become a notice."""
-        branch = self.branch or self.ctx.query(self.git("rev-parse", "--abbrev-ref", "HEAD")).stdout.strip()
-        remote = self.ctx.query(self.git("ls-remote", "origin", f"refs/heads/{branch}")).stdout.split()
-        if not remote:
-            self.log.warning("could not read branch '%s' from %s", branch, self.repository)
-            return
-        remote_sha = remote[0]
-        head = self.ctx.query(self.git("rev-parse", "HEAD")).stdout.strip()
-        if remote_sha == head:
-            return
-        if self.ctx.query(self.git("merge-base", "--is-ancestor", remote_sha, "HEAD")).returncode == 0:
-            self.ctx.notice(f"{self.path} has commits that are not pushed yet; push them to {self.repository}.")
-            return
-        if self.ctx.query(self.git("status", "--porcelain")).stdout.strip():
-            self.ctx.notice(f"{self.path} has uncommitted changes, so new commits from {self.repository} "
-                            "were not pulled. Commit or stash them, then rerun.")
-            return
-
-        if self.dry_run:
-            self.ctx.change(f"pull new commits from {self.repository} into {self.path}")
-            return
-        self.ctx.run(self.git("fetch", "origin", branch), track=False)
-        if self.ctx.query(self.git("merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD")).returncode != 0:
-            self.ctx.notice(f"{self.path} and {self.repository} have diverged; merge or rebase by hand.")
-            return
-        self.ctx.run(self.git("merge", "--ff-only", "FETCH_HEAD"),
-                     describe=f"pull new commits from {self.repository} into {self.path}")
-        self.install_plugins()
-
-    # -- plugins ---------------------------------------------------------------
-    def install_plugins(self) -> None:
+    def install_plugins(self):
         if not self.options.get("sync_plugins", True):
             return
         # restore = exact versions from lazy-lock.json (does not rewrite the
         # lockfile, so your repo stays clean); sync = latest versions.
-        command = "+Lazy! restore" if (self.path / "lazy-lock.json").is_file() else "+Lazy! sync"
+        has_lockfile = (self.path / "lazy-lock.json").is_file()
+        command = "+Lazy! restore" if has_lockfile else "+Lazy! sync"
         self.log.info("  installing plugins (nvim --headless \"%s\" +qa)", command)
         result = self.ctx.run(["nvim", "--headless", command, "+qa"], track=False, check=False)
         if result is not None and result.returncode != 0:
             self.ctx.notice("Neovim plugin install failed; it runs again when you start nvim.")
+
+    # -- updating ------------------------------------------------------------------
+    def update_clone(self):
+        self.set_push_url()
+        if self.ctx.update:
+            self.pull_new_commits()
+
+    def pull_new_commits(self):
+        """Fast-forward to the remote branch. Never merges, rebases or
+        discards anything: other situations become a notice."""
+        clone = self.clone
+        branch = self.branch or clone.read_current_branch()
+        newest_commit = clone.read_newest_commit_on_origin(branch)
+        if newest_commit is None:
+            self.log.warning("could not read branch '%s' from %s", branch, self.repository)
+            return
+        if newest_commit == clone.read_current_commit():
+            return
+        if clone.is_ancestor(newest_commit, "HEAD"):
+            self.ctx.notice(f"{self.path} has commits that are not pushed yet; "
+                            f"push them to {self.repository}.")
+            return
+        if clone.has_uncommitted_changes():
+            self.ctx.notice(f"{self.path} has uncommitted changes, so new commits from "
+                            f"{self.repository} were not pulled. "
+                            "Commit or stash them, then rerun.")
+            return
+        self.fast_forward(branch)
+
+    def fast_forward(self, branch: str):
+        description = f"pull new commits from {self.repository} into {self.path}"
+        if self.dry_run:
+            self.ctx.record_change(description)
+            return
+        clone = self.clone
+        clone.fetch_branch_from_origin(branch)
+        if not clone.is_ancestor("HEAD", "FETCH_HEAD"):
+            self.ctx.notice(f"{self.path} and {self.repository} have diverged; "
+                            "merge or rebase by hand.")
+            return
+        clone.fast_forward_to_fetched_commit(describe=description)
+        self.install_plugins()
+
+
+def is_missing_or_empty(path: Path) -> bool:
+    return not path.exists() or not any(path.iterdir())

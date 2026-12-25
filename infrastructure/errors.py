@@ -17,10 +17,11 @@ class CommandError(SetupError):
         self.returncode = returncode
         self.tail = tail
         detail = "\n".join(f"    {line}" for line in tail)
-        super().__init__(f"command failed (exit {returncode}): {command}" + (f"\n{detail}" if detail else ""))
+        message = f"command failed (exit {returncode}): {command}"
+        super().__init__(f"{message}\n{detail}" if detail else message)
 
 
-class Skip(Exception):
+class SkipStep(Exception):
     """Raise inside a step to stop it without failing, e.g. when it needs a
     graphical session that is not available yet. The step is reported as
     ``status`` and runs again on the next invocation."""

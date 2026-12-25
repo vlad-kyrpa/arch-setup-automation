@@ -1,7 +1,8 @@
 """Rofi: generated config.rasi + bundled themes.
 
     options:
-      theme: colloid-dark               # global palette (templates/colors.rasi), bundled, or any rofi built-in
+      theme: colloid-dark               # global palette (templates/colors.rasi), one from
+                                        # themes/, or a rofi built-in
       font: "JetBrainsMono Nerd Font 12"
       icon_theme: Colloid-Orange-Dark
       modi: "drun,run,window"
@@ -18,27 +19,26 @@ CONFIG = "~/.config/rofi/config.rasi"
 THEMES = "~/.local/share/rofi/themes"
 
 
-def _rasi(value) -> str:
-    return ("true" if value else "false") if isinstance(value, bool) else f'"{value}"'
-
-
 class Module(infra.Module):
     requires = ("rofi",)
 
     def apply(self):
-        for src in sorted((self.dir / "themes").glob("*.rasi")):
-            infra.copy_file(self.ctx, src, f"{THEMES}/{src.name}", mode=0o644)
-        self.render("templates/colors.rasi", f"{THEMES}/{self.theme['palette']}.rasi")
+        self.install_themes()
+        self.write_config()
 
-        settings = {
+    def install_themes(self):
+        for theme_file in sorted((self.dir / "themes").glob("*.rasi")):
+            infra.copy_file_if_changed(self.ctx, theme_file, f"{THEMES}/{theme_file.name}",
+                                       mode=0o644)
+        self.write_file_from_palette_template("templates/colors.rasi",
+                                              f"{THEMES}/{self.theme['palette']}.rasi")
+
+    def write_config(self):
+        content = infra.render_template(self.dir / "templates/config.rasi", {
             "modi": self.options.get("modi", "drun,run,window"),
-            "show-icons": self.options.get("show_icons", True),
-            "icon-theme": self.options.get("icon_theme", "Adwaita"),
+            "show_icons": "true" if self.options.get("show_icons", True) else "false",
+            "icon_theme": self.options.get("icon_theme", "Adwaita"),
             "font": self.options.get("font", "JetBrainsMono Nerd Font 12"),
-            "drun-display-format": "{name}",
-        }
-        body = "\n".join(f"    {key}: {_rasi(value)};" for key, value in settings.items())
-        theme = self.options.get("theme", self.theme["palette"])
-        content = ("// Managed by arch-setup (module rofi); edit its config.yaml instead.\n"
-                   f"configuration {{\n{body}\n}}\n\n@theme \"{theme}\"\n")
-        infra.write_file(self.ctx, CONFIG, content, mode=0o644, backup=True)
+            "theme": self.options.get("theme", self.theme["palette"]),
+        })
+        infra.write_file_if_changed(self.ctx, CONFIG, content, mode=0o644, backup=True)

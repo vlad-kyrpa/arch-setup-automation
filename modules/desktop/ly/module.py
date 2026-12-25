@@ -11,38 +11,11 @@ reported, never invented.
         clock: "%c"
 """
 
-import re
 from pathlib import Path
 
 import infrastructure as infra
 
 CONFIG = Path("/etc/ly/config.ini")
-
-
-def _format(value) -> str:
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if value is None:
-        return "null"
-    return str(value)
-
-
-def apply_settings(text: str, settings: dict) -> tuple[str, list[str]]:
-    """Return the new file content and the keys that were not found."""
-    lines = text.splitlines()
-    unknown = []
-    for key, value in settings.items():
-        active = re.compile(rf"^\s*{re.escape(key)}\s*=")
-        commented = re.compile(rf"^\s*#\s*{re.escape(key)}\s*=")
-        new_line = f"{key} = {_format(value)}"
-        index = next((i for i, line in enumerate(lines) if active.match(line)), None)
-        if index is None:
-            index = next((i for i, line in enumerate(lines) if commented.match(line)), None)
-        if index is None:
-            unknown.append(key)
-        else:
-            lines[index] = new_line
-    return "\n".join(lines) + "\n", unknown
 
 
 class Module(infra.Module):
@@ -54,9 +27,18 @@ class Module(infra.Module):
             self.log.info("  no ly settings configured; packaged defaults are used")
             return
         if not CONFIG.exists():
-            raise infra.Skip(f"{CONFIG} does not exist yet (ly is installed on a real run)")
+            raise infra.SkipStep(f"{CONFIG} does not exist yet (ly is installed on a real run)")
 
-        new, unknown = apply_settings(CONFIG.read_text(encoding="utf-8"), settings)
+        values = {key: format_ly_value(value) for key, value in settings.items()}
+        content, unknown = infra.replace_documented_ini_values(
+            CONFIG.read_text(encoding="utf-8"), values)
         if unknown:
-            self.log.warning("ly settings not present in %s, ignored: %s", CONFIG, ", ".join(unknown))
-        infra.write_file(self.ctx, CONFIG, new, sudo=True, mode=0o644, backup=True)
+            self.log.warning("ly settings not present in %s, ignored: %s",
+                             CONFIG, ", ".join(unknown))
+        infra.write_file_if_changed(self.ctx, CONFIG, content, sudo=True, mode=0o644, backup=True)
+
+
+def format_ly_value(value) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return "null" if value is None else str(value)

@@ -16,17 +16,18 @@ What `apply` sets:
 Switching themes = change the global names.
 """
 
-import shutil
+from pathlib import Path
 
 import infrastructure as infra
 
 from .installer import ThemeInstaller
 
 THEME_DIRS = ("/usr/share/themes", "~/.themes", "~/.local/share/themes")
-ENVIRONMENT = "/etc/environment"
+GTK4_FILES = ("gtk.css", "gtk-dark.css", "assets")
+INTERFACE_SCHEMA = "org.gnome.desktop.interface"
 
 
-def find_theme(name: str):
+def find_installed_theme(name: str) -> Path | None:
     for base in THEME_DIRS:
         path = infra.expand_path(base) / name
         if path.is_dir():
@@ -34,10 +35,10 @@ def find_theme(name: str):
     return None
 
 
-def has_window_buttons(name: str) -> bool:
+def has_window_button_images(name: str) -> bool:
     """Some packages ship an xfwm4 folder without the button images; windows
     then have no title bar controls at all."""
-    theme = find_theme(name)
+    theme = find_installed_theme(name)
     return theme is not None and any((theme / "xfwm4").glob("close-active.*"))
 
 
@@ -45,82 +46,95 @@ class Module(infra.Module):
     steps = ("files", "apply")
 
     def files(self):
-        self.require("git", "sassc")
+        self.skip_step_unless_packages_installed("git", "sassc")
         ThemeInstaller(self.ctx, self.theme, self.options.get("sources") or {}).run()
 
     def apply(self):
-        o, theme = self.options, self.theme
-        gtk, icons = theme.get("gtk"), theme.get("icons")
-        xfwm4 = theme.get("xfwm4", gtk)
-        dark = bool(theme.get("dark", True))
-        cursor_theme = theme.get("cursor") or {}
-        cursor, size = cursor_theme.get("name"), int(cursor_theme.get("size", 24))
+        self.read_theme_names()
+        self.raise_if_gtk_theme_is_missing()
+        self.set_default_cursor()
+        self.link_gtk4_theme()
+        self.set_gsettings()
+        self.set_qt_platform_theme()
+        self.set_xfce_theme()
 
-        if gtk and not self.dry_run and find_theme(gtk) is None:
-            raise infra.SetupError(f"GTK theme '{gtk}' not found in {', '.join(THEME_DIRS)}; keeping the current theme")
-        if xfwm4 and not self.dry_run and not has_window_buttons(xfwm4):
-            self.log.warning("xfwm4 theme '%s' has no window button images, using 'Default' borders", xfwm4)
-            xfwm4 = "Default"
+    def read_theme_names(self):
+        self.gtk = self.theme.get("gtk")
+        self.window_borders = self.theme.get("xfwm4", self.gtk)
+        self.icons = self.theme.get("icons")
+        cursor = self.theme.get("cursor") or {}
+        self.cursor = cursor.get("name")
+        self.cursor_size = int(cursor.get("size", 24)) if self.cursor else None
 
-        if cursor:
-            infra.write_file(self.ctx, "~/.icons/default/index.theme",
-                             f"[Icon Theme]\nName=Default\nInherits={cursor}\n", mode=0o644)
-        if gtk and o.get("gtk4", True):
-            self.link_gtk4(gtk)
+    def raise_if_gtk_theme_is_missing(self):
+        if self.gtk and not self.dry_run and find_installed_theme(self.gtk) is None:
+            raise infra.SetupError(f"GTK theme '{self.gtk}' not found in {', '.join(THEME_DIRS)}; "
+                                   "keeping the current theme")
 
-        self.gsettings(gtk, icons, cursor, size, dark)
-        qt = o.get("qt", "gtk3")
-        if qt:
-            self.set_environment("QT_QPA_PLATFORMTHEME", qt)
+    def set_default_cursor(self):
+        if self.cursor:
+            infra.write_file_if_changed(
+                self.ctx, "~/.icons/default/index.theme",
+                f"[Icon Theme]\nName=Default\nInherits={self.cursor}\n", mode=0o644)
 
-        if not (shutil.which("xfconf-query") and infra.has_desktop_session()):
-            self.ctx.notice("Theme: xfconf part skipped (no XFCE session). Rerun ./setup.sh from a terminal inside XFCE.")
+    def link_gtk4_theme(self):
+        """libadwaita apps ignore the GTK theme setting, but load these files."""
+        if not self.gtk or not self.options.get("gtk4", True):
+            return
+        theme = find_installed_theme(self.gtk)
+        if theme is None or not (theme / "gtk-4.0").is_dir():
+            if not self.dry_run:
+                self.log.info("  %s has no gtk-4.0 folder; libadwaita apps keep "
+                              "their default look", self.gtk)
+            return
+        for name in GTK4_FILES:
+            if (theme / "gtk-4.0" / name).exists():
+                infra.create_symlink(self.ctx, theme / "gtk-4.0" / name,
+                                     f"~/.config/gtk-4.0/{name}")
+
+    def set_gsettings(self):
+        if not infra.is_gsettings_available():
+            return
+        prefers_dark = self.theme.get("dark", True)
+        settings = {
+            "gtk-theme": self.gtk,
+            "icon-theme": self.icons,
+            "cursor-theme": self.cursor,
+            "cursor-size": self.cursor_size,
+            "color-scheme": "prefer-dark" if prefers_dark else "default",
+        }
+        for key, value in settings.items():
+            if value:
+                infra.set_gsettings_value(self.ctx, INTERFACE_SCHEMA, key, value)
+
+    def set_qt_platform_theme(self):
+        platform_theme = self.options.get("qt", "gtk3")
+        if platform_theme and infra.set_login_environment_variable(
+                self.ctx, "QT_QPA_PLATFORMTHEME", platform_theme):
+            self.ctx.notice(f"QT_QPA_PLATFORMTHEME={platform_theme} set in /etc/environment; "
+                            "log out and back in for Qt apps to follow it.")
+
+    def set_xfce_theme(self):
+        window_borders = self.choose_usable_window_borders()
+        if not infra.is_xfconf_available():
+            self.ctx.notice("Theme: xfconf part skipped (no XFCE session). "
+                            "Rerun ./setup.sh from a terminal inside XFCE.")
             return
         settings = [
-            ("xsettings", "/Net/ThemeName", gtk),
-            ("xsettings", "/Net/IconThemeName", icons),
-            ("xsettings", "/Gtk/CursorThemeName", cursor),
-            ("xsettings", "/Gtk/CursorSize", size if cursor else None),
-            ("xfwm4", "/general/theme", xfwm4),
+            ("xsettings", "/Net/ThemeName", self.gtk),
+            ("xsettings", "/Net/IconThemeName", self.icons),
+            ("xsettings", "/Gtk/CursorThemeName", self.cursor),
+            ("xsettings", "/Gtk/CursorSize", self.cursor_size),
+            ("xfwm4", "/general/theme", window_borders),
         ]
         for channel, prop, value in settings:
-            if value is not None and value != "":
-                infra.xfconf_set(self.ctx, channel, prop, value)
+            if value:
+                infra.set_xfconf_property(self.ctx, channel, prop, value)
 
-    def set_environment(self, key: str, value: str):
-        """Set KEY=value in /etc/environment (read by PAM for every login),
-        replacing an existing KEY= line."""
-        path = infra.expand_path(ENVIRONMENT)
-        lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-        wanted = f"{key}={value}"
-        if wanted in lines:
-            return
-        lines = [line for line in lines if not line.strip().startswith(f"{key}=")] + [wanted]
-        if infra.write_file(self.ctx, path, "\n".join(lines) + "\n", sudo=True, mode=0o644, backup=True):
-            self.ctx.notice(f"{key}={value} set in {ENVIRONMENT}; log out and back in for Qt apps to follow it.")
-
-    def link_gtk4(self, gtk: str):
-        source = find_theme(gtk)
-        if source is None or not (source / "gtk-4.0").is_dir():
-            if not self.dry_run:
-                self.log.info("  %s has no gtk-4.0 folder; libadwaita apps keep their default look", gtk)
-            return
-        for name in ("gtk.css", "gtk-dark.css", "assets"):
-            if (source / "gtk-4.0" / name).exists():
-                infra.symlink(self.ctx, source / "gtk-4.0" / name, f"~/.config/gtk-4.0/{name}")
-
-    def gsettings(self, gtk, icons, cursor, size, dark):
-        if not shutil.which("gsettings") or not infra.has_desktop_session():
-            return
-        schema = "org.gnome.desktop.interface"
-        wanted = {"gtk-theme": gtk, "icon-theme": icons, "cursor-theme": cursor,
-                  "cursor-size": size if cursor else None,
-                  "color-scheme": "prefer-dark" if dark else "default"}
-        for key, value in wanted.items():
-            if value is None or value == "":
-                continue
-            current = self.ctx.query(["gsettings", "get", schema, key])
-            if current.returncode != 0:
-                return  # schema missing (gsettings-desktop-schemas not installed)
-            if current.stdout.strip().strip("'") != str(value):
-                self.ctx.run(["gsettings", "set", schema, key, str(value)], describe=f"gsettings {key} = {value}")
+    def choose_usable_window_borders(self) -> str | None:
+        name = self.window_borders
+        if not name or self.dry_run or has_window_button_images(name):
+            return name
+        self.log.warning("xfwm4 theme '%s' has no window button images, "
+                         "using 'Default' borders", name)
+        return "Default"

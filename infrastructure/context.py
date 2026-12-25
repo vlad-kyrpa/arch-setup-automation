@@ -17,7 +17,8 @@ from dataclasses import dataclass
 from typing import Callable
 
 from .config import Config
-from .errors import CommandError, SetupError, Skip
+from .errors import CommandError, SetupError, SkipStep
+from .live_status_line import LiveStatusLine, format_duration
 from .logger import log
 
 
@@ -40,7 +41,8 @@ class StepResult:
 def execute(argv: list[str], *, cwd=None, env=None, check: bool = True,
             log_output: bool = True, interactive: bool = False) -> subprocess.CompletedProcess:
     """Run a command, streaming its combined output into the log at DEBUG
-    level (visible on the console with --verbose). On failure the last lines
+    level (visible on the console with --verbose). While it runs, a live
+    status line shows its latest output. On failure the last lines
     are included in the raised CommandError."""
     command = shlex.join(argv)
     log.debug("$ %s", command)
@@ -58,13 +60,15 @@ def execute(argv: list[str], *, cwd=None, env=None, check: bool = True,
     except FileNotFoundError:
         raise CommandError(command, 127, [f"{argv[0]}: command not found"]) from None
     assert proc.stdout is not None
-    for line in proc.stdout:
-        line = line.rstrip("\n")
-        lines.append(line)
-        tail.append(line)
-        if log_output:
-            log.debug("  | %s", line)
-    returncode = proc.wait()
+    with LiveStatusLine(f"running {command}") as status_line:
+        for line in proc.stdout:
+            line = line.rstrip("\n")
+            lines.append(line)
+            tail.append(line)
+            if log_output:
+                log.debug("  | %s", line)
+                status_line.set_text(line)
+        returncode = proc.wait()
     log.debug("  exit %d", returncode)
     if check and returncode != 0:
         raise CommandError(command, returncode, list(tail))
@@ -90,7 +94,7 @@ class Context:
         self._cache: dict[str, object] = {}
 
     # -- change tracking -------------------------------------------------
-    def change(self, message: str) -> None:
+    def record_change(self, message: str) -> None:
         """Record (and log) one change made by the current step. In dry-run
         mode it is reported as a change that would be made."""
         self._changes.append(message)
@@ -105,21 +109,23 @@ class Context:
 
     # -- commands ----------------------------------------------------------
     def run(self, cmd, *, sudo: bool = False, describe: str | None = None, track: bool = True,
-            cwd=None, env=None, check: bool = True, interactive: bool = False) -> subprocess.CompletedProcess | None:
+            cwd=None, env=None, check: bool = True,
+            interactive: bool = False) -> subprocess.CompletedProcess | None:
         """Run a command that changes the system. Skipped in dry-run mode
         (returns None). ``describe`` replaces the command in the change log;
         ``track=False`` runs it without counting it as a change (e.g. a
         database sync)."""
         argv = _with_sudo([str(c) for c in cmd], sudo)
         if track:
-            self.change(describe or shlex.join(argv))
+            self.record_change(describe or shlex.join(argv))
         if self.dry_run:
             return None
         if describe or not track:
             log.debug("running: %s", shlex.join(argv))
         return execute(argv, cwd=cwd, env=env, check=check, interactive=interactive)
 
-    def query(self, cmd, *, sudo: bool = False, check: bool = False, cwd=None) -> subprocess.CompletedProcess:
+    def query(self, cmd, *, sudo: bool = False, check: bool = False,
+              cwd=None) -> subprocess.CompletedProcess:
         """Run a read-only command. Runs in dry-run mode too. Output is not
         echoed into the log (queries like ``pacman -Qq`` are long)."""
         argv = _with_sudo([str(c) for c in cmd], sudo)
@@ -136,17 +142,18 @@ class Context:
             self._cache.pop(key, None)
 
     # -- steps ---------------------------------------------------------------
-    def run_step(self, name: str, fn: Callable[[], str | None]) -> StepResult:
+    def run_step(self, name: str, fn: Callable[[], str | None],
+                 position: str = "") -> StepResult:
         """Run one step, catch its errors and derive its status from the
-        changes it recorded. ``fn`` may return a short note for the summary."""
-        log.info("")
-        log.info("==> %s", name)
+        changes it recorded. ``fn`` may return a short note for the summary.
+        ``position`` is shown before the name, e.g. "[ 3/31] "."""
+        log.info("==> %s%s", position, name)
         self._changes = []
         start = time.monotonic()
         status, note = None, ""
         try:
             note = fn() or ""
-        except Skip as skip:
+        except SkipStep as skip:
             status, note = skip.status, str(skip)
             log.warning("%s: %s", name, note)
         except SetupError as error:
@@ -164,6 +171,7 @@ class Context:
                 status = Status.OK
         result = StepResult(name, status, time.monotonic() - start, note)
         self.results.append(result)
+        log.info("    %s, %s", status, format_duration(result.duration))
         return result
 
 
@@ -178,6 +186,7 @@ def acquire_sudo() -> None:
     def refresh():
         while True:
             time.sleep(60)
-            subprocess.run(["sudo", "-n", "-v"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["sudo", "-n", "-v"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     threading.Thread(target=refresh, daemon=True).start()

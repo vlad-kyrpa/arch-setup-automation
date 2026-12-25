@@ -1,0 +1,10 @@
+// Managed by arch-setup (module rofi); edit its config.yaml instead.
+configuration {
+    modi: "$modi";
+    show-icons: $show_icons;
+    icon-theme: "$icon_theme";
+    font: "$font";
+    drun-display-format: "{name}";
+}
+
+@theme "$theme"
