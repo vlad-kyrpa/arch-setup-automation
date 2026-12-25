@@ -1,0 +1,5 @@
+description: Node.js and global npm packages in a user-owned prefix
+packages: [nodejs, npm]
+options:
+  prefix: ~/.local/share/npm
+  packages: ["@openai/codex"]

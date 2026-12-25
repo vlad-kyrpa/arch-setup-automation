@@ -1,0 +1,38 @@
+description: XFCE top panel, its items and the processor power widget
+packages:
+  - xfce4-panel
+  - xfconf
+  - xfce4-xkb-plugin                # EN/UA indicator
+  - xfce4-pulseaudio-plugin         # volume, devices, mic
+  - xfce4-genmon-plugin             # shows a script's output (watts)
+options:
+  dark_mode: "${theme.dark}"
+  # Plugin types: xfconf-query -c xfce4-panel -p /plugins -l -v
+  panels:
+    1:
+      size: 28
+      icon-size: 16
+      # Exact left-to-right order; existing items are reused, missing ones added,
+      # others removed (panel restarts). Delete `items` to manage the panel by hand.
+      items:
+        - applicationsmenu                        # Arch icon (see plugins below)
+        - tasklist                                # open windows
+        - {type: separator, expand: true, style: 0}   # pushes the rest to the right
+        - pager                                   # workspaces
+        - xkb                                     # language (EN/UA)
+        - pulseaudio                              # sound: volume, devices, mic
+        - systray                                 # network (nm-applet), bluetooth (blueman)
+        - notification-plugin                     # notifications, do-not-disturb
+        # processor power in watts, every 3 s; hover for the whole laptop's battery draw
+        - {type: genmon, command: /usr/local/bin/arch-setup-tdp, use-label: false, update-period: 3000, font: "${theme.font.family} ${theme.font.size}"}
+        - power-manager-plugin                    # battery / brightness
+        - clock                                   # time
+        - actions                                 # session: lock, log out, restart, shut down
+    2: false                      # no bottom dock (XFCE's default panel 2); rofi launches apps
+  plugins:
+    applicationsmenu:           # Applications button: Arch icon only, no text;
+      show-button-title: false  # -symbolic icon follows the theme (white on dark,
+      button-icon: arch-logo-symbolic   # black on light)
+    whiskermenu:                # same, if you switch to the Whisker menu
+      show-button-title: false
+      button-icon: arch-logo-symbolic

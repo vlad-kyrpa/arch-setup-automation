@@ -1,0 +1,20 @@
+description: default browser, file manager, terminal and per-file-type apps
+packages: [xdg-utils]
+options:
+  # Writes ~/.config/mimeapps.list (xdg-open / Nemo / browsers), XFCE
+  # "preferred applications" (exo-open) and Nemo's "Open in Terminal".
+  # apps: category -> .desktop id. Categories: browser, file_manager, video,
+  # audio, image, pdf, archive, text. mime: per-type overrides.
+  terminal: alacritty
+  apps:
+    browser: brave-browser.desktop
+    file_manager: nemo.desktop
+    video: vlc.desktop
+    audio: vlc.desktop
+    image: imv.desktop
+    pdf: brave-browser.desktop          # no separate PDF viewer installed
+    archive: org.gnome.FileRoller.desktop
+    text: nvim-alacritty.desktop        # Neovim in Alacritty (launcher below)
+  mime: {}                              # e.g. "application/epub+zip": brave-browser.desktop
+  launchers:                            # terminal apps as clickable launchers
+    - {id: nvim-alacritty, name: Neovim, exec: "alacritty -e nvim %F", icon: nvim}

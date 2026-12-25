@@ -1,386 +1,70 @@
-# arch-setup configuration. Edit, then rerun ./setup.sh (try --dry-run first).
-# Reference: README.md -> "config.yaml reference".
+# Global arch-setup configuration: which modules run, and what they share.
+# Everything specific to one module lives in modules/<name>/config.yaml.
+# Edit, then rerun ./setup.sh (try --dry-run first). Reference: README.md.
 
 settings:
   update: true          # full system upgrade on every run (--no-update to skip once)
   cleanup: true         # remove orphans / prune cache at the end (--no-cleanup to skip once)
   aur_helper: yay       # yay or paru; bootstrapped from the AUR if missing
   fail_fast: false      # stop at the first failed step
+  hotkeys_backend: xfce # what the modules' `hotkeys` are written to
 
-# Groups run in the order written here. Every key in a group is optional:
-#   packages     official repo packages or package groups (pacman)
-#   aur          AUR packages (installed with settings.aur_helper)
-#   services     enable / disable / user_enable / user_disable: unit names,
-#                or {name: unit, now: true} to also start/stop immediately
-#   user_groups  unix groups the current user is added to
-#   handlers     module code to run: "module/name" -> modules/module/name.py,
-#                or {ref: ..., options: {...}, requires: [...]}; a path ending
-#                in .py points at any handler file ("preset")
-#   enabled      false keeps the group in the file but ignores it
-groups:
-  desktop:
-    description: X11 + XFCE components
-    packages:
-      - xorg-server
-      - xfwm4
-      - xfce4-session
-      - xfce4-settings
-      - xfconf
-      - xfce4-panel
-      - xfdesktop
-      - xfce4-notifyd
-      - xfce4-power-manager
-      - xfce4-screensaver
-      - xfce4-screenshooter
-      - xfce4-xkb-plugin                # panel EN/UA indicator (placed by appearance/xfce-panel)
-      - redshift                        # blue light filter (started by desktop/autostart below)
-    aur:
-      - xfce-polkit
-    handlers:
-      # Invisible mouse pointer fix. On this laptop the modesetting driver's
-      # hardware cursor is never drawn (pointer moves/clicks but can't be seen).
-      # Writes /etc/X11/xorg.conf.d/20-swcursor.conf with Option "SWcursor" "true"
-      # so Xorg draws the cursor itself. Applies after logout/reboot.
-      # Set enabled: false to remove the file (e.g. after switching to the
-      # proprietary nvidia driver as the primary GPU - this file forces modesetting).
-      # If X ever fails to start: delete that file from a TTY.
-      - ref: desktop/xorg-swcursor
-        options:
-          enabled: true
-      # Keyboard layouts for every X session: English + Ukrainian.
-      # Writes /etc/X11/xorg.conf.d/00-keyboard.conf. Switch with Super+Space
-      # (GNOME default; Alt+Space is the app launcher, like KRunner in KDE).
-      # Other switch keys: grp:alt_shift_toggle, grp:caps_toggle, grp:ctrl_shift_toggle.
-      # Keep XFCE Keyboard -> Layout -> "Use system defaults" on. Applies after logout.
-      - ref: desktop/keyboard-layout
-        options:
-          layouts: [us, ua]
-          options: [grp:win_space_toggle]
-      # One polkit agent only: xfce-polkit. xfce4-session also autostarts
-      # polkit-gnome ("PolicyKit Authentication Agent") and depends on it, so it
-      # can't be uninstalled; its autostart entry is disabled instead.
-      - ref: desktop/autostart
-        options:
-          disable: [xfce-polkit-gnome-authentication-agent-1]
-          enable: [xfce-polkit]
-          add:                        # programs to start at login
-            easyeffects: {name: Easy Effects, exec: easyeffects --service-mode --hide-window}   # background, no window
-            # Constant blue light filter, day and night: 2750 K cuts blue by about 64%.
-            # Lower = warmer, 6500 = off. Equal day:night values make the location (-l) irrelevant.
-            redshift: {name: Blue light filter, exec: "redshift -m randr -l 0:0 -t 3500:3500 -r"}
+# Enabled modules, in the order they run. Each is a folder in ./modules.
+# Comment a line out to disable that module with everything it brings:
+# packages, services, hotkeys, aliases, autostart entries and code.
+modules:
+  - xorg
+  - xfce
+  - redshift
+  - ly
+  - audio
+  - network
+  - bluetooth
+  - power
+  - webcam
+  - desktop-integration
+  - theme
+  - panel
+  - multimedia
+  - easyeffects
+  - communication
+  - utilities
+  - nemo
+  - rofi
+  - alacritty
+  - development
+  - neovim
+  - npm
+  - claude-code
+  - docker
+  - notes
+  - shell
+  - default-apps        # last: looks up the apps installed by the modules above
 
-  login:
-    description: ly display manager
-    packages: [ly]
-    services:
-      enable: [ly@tty2.service]
-      disable: [getty@tty2.service]
-    handlers:
-      - ref: login/ly                 # sets keys in /etc/ly/config.ini, keeps the rest
-        options:
-          settings: {}                # e.g. animation: matrix, clock: "%c", numlock: true
+# Shared look. Module configs use these values as ${theme.<key>}, for example
+# "${theme.font.family} ${theme.font.size}".
+# To switch themes, change the names here and the variants that
+# modules/theme/config.yaml installs. Installed themes:
+#   ls /usr/share/themes ~/.local/share/themes /usr/share/icons ~/.local/share/icons ~/.icons
+theme:
+  palette: colloid-dark             # themes/<name>.yaml, colors for alacritty, rofi, neovim, panel
+  dark: true                        # GTK4/libadwaita apps, Brave, portals and the panel prefer dark
+  gtk: Colloid-Orange-Dark          # -Compact for tighter spacing
+  xfwm4: Colloid-Orange-Dark        # window borders
+  icons: Colloid-Orange-Dark
+  cursor: {name: Bibata-Modern-Classic, size: 24}
+  font: {family: Noto Sans Mono, size: 10}                    # desktop, window titles, panel
+  terminal_font: {family: JetBrainsMono Nerd Font, size: 11}  # alacritty, rofi
 
-  audio:
-    packages:
-      - pipewire
-      - pipewire-audio
-      - pipewire-pulse
-      - pipewire-alsa
-      - wireplumber
-      - pavucontrol
-      - xfce4-pulseaudio-plugin
-      - alsa-ucm-conf
-      - sof-firmware
-    services:
-      user_enable:
-        - {name: pipewire.socket, now: true}
-        - {name: pipewire-pulse.socket, now: true}
-        - {name: wireplumber.service, now: true}
-
-  network:
-    packages: [networkmanager, network-manager-applet]
-    services:
-      enable: [NetworkManager.service]
-
-  bluetooth:
-    packages: [bluez, bluez-utils, blueman]
-    services:
-      enable: [bluetooth.service]
-
-  power:
-    description: CPU limit, brightness, screen-off and suspend per power source
-    packages: [xfce4-genmon-plugin]     # panel item that shows a script's output (watts)
-    handlers:
-      - power/tdp-widget                # script for the genmon item in appearance/xfce-panel
-      # Applied at boot and on every plug/unplug. Not overclocking: 4000 MHz is
-      # the Ryzen 5 4500U's stock boost speed. Brightness is in percent.
-      # Feels slow on battery? Try max_freq_mhz: 2400.
-      - ref: power/ac-battery
-        options:
-          ac:      {boost: true,  max_freq_mhz: 4000, brightness: 100}
-          battery: {boost: false, max_freq_mhz: 1700, brightness: 10}
-      # Idle timeouts in minutes, 0 = never.
-      - ref: appearance/xfconf
-        requires: [xfconf, xfce4-power-manager]
-        options:
-          settings:
-            - {channel: xfce4-power-manager, property: /xfce4-power-manager/dpms-on-ac-sleep, value: 0, type: uint}
-            - {channel: xfce4-power-manager, property: /xfce4-power-manager/dpms-on-ac-off, value: 0, type: uint}
-            - {channel: xfce4-power-manager, property: /xfce4-power-manager/inactivity-on-ac, value: 0, type: uint}
-            - {channel: xfce4-power-manager, property: /xfce4-power-manager/dpms-on-battery-sleep, value: 10, type: uint}
-            - {channel: xfce4-power-manager, property: /xfce4-power-manager/dpms-on-battery-off, value: 11, type: uint}   # must be above sleep, or XFCE lowers sleep
-            - {channel: xfce4-power-manager, property: /xfce4-power-manager/inactivity-on-battery, value: 20, type: uint}
-            - {channel: xfce4-power-manager, property: /xfce4-power-manager/inactivity-sleep-mode-on-battery, value: 1, type: uint}   # 1 = suspend
-            - {channel: xfce4-screensaver, property: /saver/idle-activation/enabled, value: false}   # no idle lock
-
-  webcam:
-    packages: [v4l-utils]
-
-  desktop-integration:
-    packages:
-      - xdg-desktop-portal
-      - xdg-desktop-portal-gtk
-      - xdg-utils
-      - gvfs
-      - gvfs-mtp
-      - udisks2
-      - upower
-      - libsecret
-
-  appearance:
-    packages:
-      - noto-fonts
-      - noto-fonts-emoji
-      - noto-fonts-cjk
-      - adwaita-icon-theme
-      - sassc                           # compiles the GTK theme (appearance/theme-files)
-    handlers:
-      # Theme files, only the variants used below. Not from the AUR on purpose: those
-      # packages build every color scheme and accent (300+ themes, 30+ minutes).
-      - ref: appearance/theme-files
-        options:
-          gtk:                          # -> Colloid-Orange-Dark (GTK + xfwm4)
-            accent: orange              # default purple pink red orange yellow green teal grey
-            color: dark                 # standard | light | dark
-            size: standard              # standard | compact
-            buttons: normal             # window buttons: normal (icons) | mac (colored dots)
-            commit: fe11342f37f124f1b29d44cf33e9a06053f4bba2
-          icons:                        # -> Colloid-Orange-Dark (+ -Light, which it links to)
-            accent: orange
-            commit: ceac6608ecd0e40025cbc2ebbd32bf0e0f4ebc6a
-          cursor:
-            name: Bibata-Modern-Classic
-            version: 2.0.7
-            sha256: 7d3495864e5bbef02f5e77de760b2905903b63c71495a78ef6306d19a3b556d8
-      # Colors for apps: one palette (themes/colloid-dark.yaml) -> generated configs.
-      # Neovim's file is rendered in the development group (after LazyVim).
-      - ref: appearance/palette
-        options:
-          palette: themes/colloid-dark.yaml
-          outputs:                      # themes/templates/<name> -> target
-            alacritty.toml: ~/.config/alacritty/themes/colloid-dark.toml
-            rofi.rasi: ~/.local/share/rofi/themes/colloid-dark.rasi
-            gtk-panel.css: ~/.config/gtk-3.0/gtk.css      # XFCE panel colors
-      # Desktop theme. To switch: change the names below and the theme-files options above.
-      # Installed: ls /usr/share/themes ~/.local/share/themes /usr/share/icons ~/.local/share/icons ~/.icons
-      - ref: appearance/theme
-        options:
-          gtk: Colloid-Orange-Dark      # -Compact for tighter spacing
-          xfwm4: Colloid-Orange-Dark    # window borders
-          icons: Colloid-Orange-Dark
-          cursor: Bibata-Modern-Classic
-          cursor_size: 24
-          dark: true                    # GTK4/libadwaita apps, Brave, portals prefer dark
-          gtk4: true                    # link theme into ~/.config/gtk-4.0 for libadwaita apps
-          qt: gtk3                      # Qt apps (VLC, OBS, Telegram, Kdenlive) copy the GTK theme
-      # Top panel. Plugin types: xfconf-query -c xfce4-panel -p /plugins -l -v
-      - ref: appearance/xfce-panel
-        options:
-          dark_mode: true
-          panels:
-            1:
-              size: 28
-              icon-size: 16
-              # Exact left-to-right order; existing items are reused, missing ones added,
-              # others removed (panel restarts). Delete `items` to manage the panel by hand.
-              items:
-                - applicationsmenu                        # Arch icon (see plugins below)
-                - tasklist                                # open windows
-                - {type: separator, expand: true, style: 0}   # pushes the rest to the right
-                - pager                                   # workspaces
-                - xkb                                     # language (EN/UA)
-                - pulseaudio                              # sound: volume, devices, mic
-                - systray                                 # network (nm-applet), bluetooth (blueman)
-                - notification-plugin                     # notifications, do-not-disturb
-                # processor power in watts, every 3 s; hover for the whole laptop's battery draw
-                - {type: genmon, command: /usr/local/bin/arch-setup-tdp, use-label: false, update-period: 3000, font: "Noto Sans Mono 10"}
-                - power-manager-plugin                    # battery / brightness
-                - clock                                   # time
-                - actions                                 # session: lock, log out, restart, shut down
-            2: false                      # no bottom dock (XFCE's default panel 2); rofi launches apps
-          plugins:
-            applicationsmenu:           # Applications button: Arch icon only, no text;
-              show-button-title: false  # -symbolic icon follows the theme (white on dark,
-              button-icon: arch-logo-symbolic   # black on light)
-            whiskermenu:                # same, if you switch to the Whisker menu
-              show-button-title: false
-              button-icon: arch-logo-symbolic
-      - ref: appearance/xfconf          # generic "apply these xfconf properties"
-        requires: [xfconf]
-        options:
-          settings:
-            - {channel: xsettings, property: /Gtk/FontName, value: "Noto Sans Mono 10"}
-            - {channel: xsettings, property: /Gtk/MonospaceFontName, value: "Noto Sans Mono 10"}
-            - {channel: xfwm4, property: /general/title_font, value: "Noto Sans Mono 10"}
-
-  multimedia:
-    packages:
-      - vlc
-      - vlc-plugins-all
-      - imv
-      - obs-studio
-      - ffmpeg
-      - audacity
-      - kdenlive
-      - easyeffects
-      - lsp-plugins-lv2                 # Linux Studio Plugins: equalizer, compressor, limiter, ... for easyeffects
-      - calf                            # easyeffects: exciter, bass enhancer, ...
-      - zam-plugins-lv2                 # easyeffects: maximizer
-      - mda.lv2                         # easyeffects: bass loudness
-
-  communication:
-    packages: [telegram-desktop, discord]
-    aur: [brave-bin]
-
-  utilities:
-    packages:
-      - nemo
-      - alacritty
-      - rofi
-      - file-roller
-      - nemo-fileroller
-      - 7zip
-      - unzip
-      - pacman-contrib                  # checkupdates / paccache, used by update + cleanup
-    handlers:
-      # Bundled themes: modules/utilities/rofi/themes/*.rasi; rofi built-ins work too
-      # (list them with rofi-theme-selector).
-      - ref: utilities/rofi
-        options:
-          theme: colloid-dark           # generated by appearance/palette
-          font: "JetBrainsMono Nerd Font 12"
-          icon_theme: Colloid-Orange-Dark
-      # Theme: generated (appearance/palette) or bundled in modules/utilities/alacritty/themes/.
-      - ref: utilities/alacritty
-        options:
-          theme: colloid-dark
-          font: {family: "JetBrainsMono Nerd Font", size: 11}
-          opacity: 1.0
-          padding: {x: 8, y: 8}
-
-  development:
-    packages:
-      - git
-      - neovim
-      - lazygit
-      - ripgrep
-      - fd
-      - tree-sitter-cli
-      - nodejs
-      - npm
-      - ttf-jetbrains-mono-nerd
-      - tmux
-    handlers:
-      - ref: development/lazyvim        # your nvim config repo -> ~/.config/nvim (see the handler's docstring)
-        options:
-          # Your public LazyVim config repo. Remove or leave empty for the default LazyVim starter.
-          repository: ""                # e.g. https://github.com/vlad-kyrpa/nvim-config
-          # track: true                 # default: keep .git, commit/push from ~/.config/nvim, pulled on each run
-          # branch: main
-          # push_url: git@github.com:vlad-kyrpa/nvim-config.git   # push over SSH, fetch over HTTPS
-          # replace_existing: true      # back up and replace a config that came from elsewhere
-      # Neovim colors from the shared palette (mini.base16), after LazyVim set up ~/.config/nvim.
-      - ref: appearance/palette
-        options:
-          palette: themes/colloid-dark.yaml
-          only_if_exists: ~/.config/nvim/lua/config/lazy.lua
-          outputs:
-            neovim.lua: ~/.config/nvim/lua/plugins/colorscheme.lua
-      - ref: development/npm-globals    # user-owned npm prefix + global packages
-        options:
-          prefix: ~/.local/share/npm
-          packages: ["@openai/codex"]
-
-  ai-tools:
-    handlers:
-      - ai-tools/claude-code            # official native installer
-
-  docker:
-    packages: [docker, docker-compose, docker-buildx, lazydocker]
-    services:
-      # Never at boot. Start by hand: sudo systemctl start docker
-      disable: [docker.service, docker.socket]
-    user_groups: [docker]
-
-  notes:
-    aur: [zennotes-bin]
-
-  # Last, so every app below is already installed.
-  default-apps:
-    description: default browser, file manager, terminal and per-file-type apps
-    handlers:
-      # Writes ~/.config/mimeapps.list (xdg-open / Nemo / browsers), XFCE
-      # "preferred applications" (exo-open) and Nemo's "Open in Terminal".
-      # apps: category -> .desktop id. Categories: browser, file_manager, video,
-      # audio, image, pdf, archive, text. mime: per-type overrides.
-      - ref: desktop/default-apps
-        options:
-          terminal: alacritty
-          apps:
-            browser: brave-browser.desktop
-            file_manager: nemo.desktop
-            video: vlc.desktop
-            audio: vlc.desktop
-            image: imv.desktop
-            pdf: brave-browser.desktop          # no separate PDF viewer installed
-            archive: org.gnome.FileRoller.desktop
-            text: nvim-alacritty.desktop        # Neovim in Alacritty (launcher below)
-          mime: {}                              # e.g. "application/epub+zip": brave-browser.desktop
-          launchers:                            # terminal apps as clickable launchers
-            - {id: nvim-alacritty, name: Neovim, exec: "alacritty -e nvim %F", icon: nvim}
-
-# Terminal aliases and scripts from ./scripts.
+# Shell integration shared by all modules (aliases, PATH entries, ./scripts).
 shell:
-  rc_files: [~/.bashrc]               # each gets a marked block sourcing the aliases file
-  aliases:
-    ll: ls -lah --color=auto
-    v: nvim
-    lg: lazygit
-    lzd: lazydocker
+  rc_files: [~/.bashrc]               # each gets marked blocks: aliases file, PATH entries
   scripts:
     target_dir: ~/.local/share/arch-setup/scripts
     aliases: {}                        # "<file>": "<alias>" or false; default alias = file name without extension
 
-# Keyboard shortcuts. backend: xfce writes xfce4-keyboard-shortcuts via xfconf
-# (needs a running XFCE session; skipped otherwise).
-hotkeys:
-  backend: xfce
-  commands:                            # key -> command
-    # KDE-style: Alt+Space / Alt+F2 = launcher (KRunner), Ctrl+Alt+T = terminal.
-    # Super+Space switches EN/UA (desktop/keyboard-layout, handled by XKB).
-    "<Alt>space": rofi -show drun
-    "<Alt>F2": rofi -show run          # replaces xfce4-appfinder
-    "<Primary><Alt>t": alacritty       # replaces XFCE's exo-open terminal binding
-    "<Super>Return": alacritty
-    "<Super>d": rofi -show drun
-    "<Super>e": nemo
-    "<Super>l": xflock4
-    "Print": xfce4-screenshooter
-  window_manager:                      # key -> xfwm4 action, e.g. "<Super>q": close_window_key; null unbinds
-    "<Alt>space": null                 # xfwm4 binds Alt+Space to the window menu by default; free it for rofi
-
 cleanup:
   orphans: true                        # pacman -Rns $(pacman -Qdtq)
   cache_keep: 2                        # paccache -rk N; null disables
-  remove_unlisted: false               # true: remove explicit packages no group lists (otherwise just report)
+  remove_unlisted: false               # true: remove explicit packages no module lists (otherwise just report)
   keep: []                             # explicit packages to never report/remove (base system is always kept)

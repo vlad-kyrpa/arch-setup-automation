@@ -1,0 +1,8 @@
+description: Docker, started by hand
+packages: [docker, docker-compose, docker-buildx, lazydocker]
+services:
+  # Never at boot. Start by hand: sudo systemctl start docker
+  disable: [docker.service, docker.socket]
+user_groups: [docker]
+aliases:
+  lzd: lazydocker

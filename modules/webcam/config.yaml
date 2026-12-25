@@ -1,0 +1,2 @@
+description: webcam controls (v4l2-ctl)
+packages: [v4l-utils]

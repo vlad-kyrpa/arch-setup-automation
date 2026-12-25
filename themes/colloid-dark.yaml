@@ -1,6 +1,6 @@
 # Colloid Dark (orange accent): the single source of desktop colors.
 # Base16 layout (https://github.com/tinted-theming/home). Templates in
-# themes/templates/ use these as $base00 ... $base0F ("#2C2C2C") and
+# modules/*/templates/ use these as $base00 ... $base0F ("#2C2C2C") and
 # $base00_hex ... ("2C2C2C"). Edit, rerun ./setup.sh, everything follows.
 name: Colloid Dark
 variant: dark

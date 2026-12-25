@@ -1,0 +1,9 @@
+description: players, recording and editing
+packages:
+  - vlc
+  - vlc-plugins-all
+  - imv
+  - obs-studio
+  - ffmpeg
+  - audacity
+  - kdenlive

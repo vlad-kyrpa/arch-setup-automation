@@ -1,0 +1,5 @@
+description: Nemo file manager and archive support
+packages: [nemo, nemo-fileroller, file-roller]
+hotkeys:
+  commands:
+    "<Super>e": nemo

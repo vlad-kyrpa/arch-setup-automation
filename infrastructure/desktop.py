@@ -1,7 +1,7 @@
-"""Desktop settings (xfconf) and the hotkeys stage.
+"""Desktop settings (xfconf), session autostart and the hotkeys stage.
 
-Hotkeys are applied through a backend chosen by ``hotkeys.backend`` in
-config.yaml. Only ``xfce`` exists today; add another by writing a function
+Hotkeys are applied through a backend chosen by ``settings.hotkeys_backend``
+in the global config. Only ``xfce`` exists today; add another by writing a function
 with the same signature and registering it in HOTKEY_BACKENDS.
 """
 
@@ -10,8 +10,11 @@ import shutil
 import time
 from typing import Callable
 
+from .config import ModuleConfig
 from .context import Context
 from .errors import SetupError, Skip
+from .files import remove_file, write_file
+from .paths import expand_path
 
 
 def has_desktop_session() -> bool:
@@ -61,6 +64,40 @@ def xfconf_reset(ctx: Context, channel: str, prop: str) -> bool:
     return True
 
 
+def apply_xfconf(ctx: Context, module: ModuleConfig) -> None:
+    """Apply a module's ``xfconf:`` section."""
+    require_xfconf()
+    for entry in module.xfconf:
+        xfconf_set(ctx, entry["channel"], entry["property"], entry["value"], entry.get("type"))
+
+
+# -- autostart -----------------------------------------------------------------
+AUTOSTART_DIR = "~/.config/autostart"
+
+
+def apply_autostart(ctx: Context, module: ModuleConfig) -> None:
+    """Apply a module's ``autostart:`` section: entry id -> {name, exec} adds a
+    program (ignored while not installed), false disables the system entry of
+    that name (what unticking it in Session and Startup does), true drops
+    such an override again."""
+    changed = False
+    for name, entry in module.autostart.items():
+        path = expand_path(f"{AUTOSTART_DIR}/{name}.desktop")
+        if entry is True:
+            # Only an override that hides the entry; keep customised ones.
+            if path.is_file() and "Hidden=true" in path.read_text().splitlines():
+                changed |= remove_file(ctx, path)
+            continue
+        lines = [f"# Managed by arch-setup (modules/{module.name}/config.yaml).", "[Desktop Entry]", "Type=Application"]
+        if entry is False:
+            lines += [f"Name={name}", "Hidden=true"]
+        else:
+            lines += [f"Name={entry.get('name', name)}", f"Exec={entry['exec']}", f"TryExec={entry['exec'].split()[0]}"]
+        changed |= write_file(ctx, path, "\n".join(lines) + "\n")
+    if changed:
+        ctx.notice("Autostart entries changed; log out and back in to apply.")
+
+
 # -- hotkeys -------------------------------------------------------------------
 def _xfce_hotkeys(ctx: Context, spec: dict) -> None:
     require_xfconf()
@@ -89,7 +126,8 @@ def apply_hotkeys(ctx: Context) -> None:
     spec = ctx.config.hotkeys
     if not (spec.get("commands") or spec.get("window_manager")):
         return
-    backend = HOTKEY_BACKENDS.get(spec.get("backend", ""))
+    name = ctx.config.settings["hotkeys_backend"]
+    backend = HOTKEY_BACKENDS.get(name)
     if backend is None:
-        raise SetupError(f"unknown hotkeys.backend '{spec.get('backend')}' (known: {', '.join(HOTKEY_BACKENDS)})")
+        raise SetupError(f"unknown settings.hotkeys_backend '{name}' (known: {', '.join(HOTKEY_BACKENDS)})")
     backend(ctx, spec)

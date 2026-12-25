@@ -1,0 +1,54 @@
+/* Generated from $name by arch-setup (modules/rofi/templates/colors.rasi). Do not edit. */
+* {
+    bg:        $base00;
+    bg-alt:    $base01;
+    surface:   $base02;
+    fg:        $base05;
+    fg-muted:  $base04;
+    accent:    $base09;
+    urgent:    $base08;
+
+    background-color: transparent;
+    text-color:       @fg;
+    margin:  0;
+    padding: 0;
+    spacing: 0;
+}
+
+window {
+    width:            40%;
+    background-color: @bg;
+    border:           1px;
+    border-color:     @surface;
+    border-radius:    8px;
+}
+
+mainbox { padding: 12px; spacing: 10px; }
+
+inputbar {
+    background-color: @bg-alt;
+    border-radius:    6px;
+    padding:          8px 12px;
+    spacing:          8px;
+    children:         [ prompt, entry ];
+}
+prompt { text-color: @accent; }
+entry  { placeholder: "Search"; placeholder-color: @fg-muted; }
+
+listview { lines: 8; columns: 1; fixed-height: true; spacing: 2px; scrollbar: false; }
+
+element { padding: 6px 10px; spacing: 10px; border-radius: 6px; }
+element normal.normal,
+element alternate.normal { background-color: transparent; text-color: @fg; }
+element selected.normal  { background-color: @accent; text-color: $base00; }
+element normal.urgent,
+element alternate.urgent { text-color: @urgent; }
+element selected.urgent  { background-color: @urgent; text-color: $base00; }
+element normal.active,
+element alternate.active { text-color: @accent; }
+element selected.active  { background-color: @accent; text-color: $base00; }
+element-icon { size: 1.2em; background-color: inherit; }
+element-text { background-color: inherit; text-color: inherit; vertical-align: 0.5; }
+
+message  { background-color: @bg-alt; border-radius: 6px; padding: 8px; }
+textbox  { text-color: @fg; }

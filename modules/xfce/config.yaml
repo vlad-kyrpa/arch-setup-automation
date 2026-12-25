@@ -1,0 +1,22 @@
+description: XFCE session and its core components
+packages:
+  - xfwm4
+  - xfce4-session
+  - xfce4-settings
+  - xfconf
+  - xfdesktop
+  - xfce4-notifyd
+  - xfce4-screensaver
+  - xfce4-screenshooter
+aur:
+  - xfce-polkit
+# One polkit agent only: xfce-polkit. xfce4-session also autostarts
+# polkit-gnome ("PolicyKit Authentication Agent") and depends on it, so it
+# can't be uninstalled; its autostart entry is disabled instead.
+autostart:
+  xfce-polkit-gnome-authentication-agent-1: false
+  xfce-polkit: true
+hotkeys:
+  commands:
+    "<Super>l": xflock4
+    "Print": xfce4-screenshooter

@@ -6,6 +6,7 @@ from pathlib import Path
 REPO_DIR = Path(__file__).resolve().parent.parent
 MODULES_DIR = REPO_DIR / "modules"
 SCRIPTS_DIR = REPO_DIR / "scripts"
+THEMES_DIR = REPO_DIR / "themes"
 DEFAULT_CONFIG = REPO_DIR / "config.yaml"
 
 HOME = Path.home()

@@ -6,7 +6,7 @@ class SetupError(Exception):
 
 
 class ConfigError(SetupError):
-    """config.yaml is malformed or refers to something that does not exist."""
+    """A config.yaml is malformed or refers to something that does not exist."""
 
 
 class CommandError(SetupError):

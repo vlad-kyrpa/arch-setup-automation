@@ -1,0 +1,15 @@
+description: PipeWire sound
+packages:
+  - pipewire
+  - pipewire-audio
+  - pipewire-pulse
+  - pipewire-alsa
+  - wireplumber
+  - pavucontrol
+  - alsa-ucm-conf
+  - sof-firmware
+services:
+  user_enable:
+    - {name: pipewire.socket, now: true}
+    - {name: pipewire-pulse.socket, now: true}
+    - {name: wireplumber.service, now: true}

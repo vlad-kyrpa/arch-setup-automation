@@ -1,0 +1,3 @@
+description: Claude Code (official native installer)
+options:
+  installer: https://claude.ai/install.sh

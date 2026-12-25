@@ -1,0 +1,11 @@
+description: terminal emulator
+packages: [alacritty]
+options:
+  theme: "${theme.palette}"            # the global palette (templates/colors.toml) or one from themes/
+  font: "${theme.terminal_font}"
+  opacity: 1.0
+  padding: {x: 8, y: 8}
+hotkeys:
+  commands:
+    "<Primary><Alt>t": alacritty       # replaces XFCE's exo-open terminal binding
+    "<Super>Return": alacritty

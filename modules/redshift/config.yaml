@@ -1,0 +1,6 @@
+description: constant blue light filter
+packages: [redshift]
+autostart:
+  # Day and night: 3500 K. Lower = warmer, 6500 = off.
+  # Equal day:night values make the location (-l) irrelevant.
+  redshift: {name: Blue light filter, exec: "redshift -m randr -l 0:0 -t 3500:3500 -r"}

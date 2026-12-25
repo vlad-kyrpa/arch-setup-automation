@@ -1,6 +1,12 @@
-"""Loading and validating config.yaml."""
+"""Loading and validating the configuration.
+
+Two levels: the global config.yaml (settings, which modules run, the shared
+theme) and one modules/<name>/config.yaml per module. Module configs may use
+``${theme.<key>}`` to take a value from the global ``theme:`` section.
+"""
 
 import copy
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -9,21 +15,23 @@ import yaml
 
 from .errors import ConfigError
 from .logger import log
+from .paths import MODULES_DIR
 
 DEFAULTS: dict[str, Any] = {
     "settings": {
-        "update": True,          # full system upgrade on every run
-        "cleanup": True,         # run the cleanup stage at the end
-        "aur_helper": "yay",     # yay or paru; bootstrapped from the AUR (-bin) if missing
-        "fail_fast": False,      # stop at the first failed step
+        "update": True,             # full system upgrade on every run
+        "cleanup": True,            # run the cleanup stage at the end
+        "aur_helper": "yay",        # yay or paru; bootstrapped from the AUR (-bin) if missing
+        "fail_fast": False,         # stop at the first failed step
+        "hotkeys_backend": "xfce",  # see HOTKEY_BACKENDS in desktop.py
     },
-    "groups": {},
+    "modules": [],
+    "overrides": {},                # module name -> values merged over that module's config.yaml
+    "theme": {},
     "shell": {
         "rc_files": ["~/.bashrc"],
-        "aliases": {},
         "scripts": {"target_dir": "~/.local/share/arch-setup/scripts", "aliases": {}},
     },
-    "hotkeys": {"backend": "xfce", "commands": {}, "window_manager": {}},
     "cleanup": {
         "orphans": True,
         "cache_keep": 2,
@@ -32,9 +40,13 @@ DEFAULTS: dict[str, Any] = {
     },
 }
 
-TOP_LEVEL_KEYS = set(DEFAULTS)
-GROUP_KEYS = {"description", "enabled", "packages", "aur", "services", "user_groups", "handlers"}
+MODULE_KEYS = {"description", "packages", "aur", "services", "user_groups", "aliases",
+               "hotkeys", "autostart", "xfconf", "options"}
 SERVICE_KEYS = {"enable", "disable", "user_enable", "user_disable"}
+HOTKEY_KEYS = {"commands", "window_manager"}
+XFCONF_KEYS = {"channel", "property", "value", "type"}
+
+THEME_REF = re.compile(r"\$\{(theme(?:\.[\w-]+)+)\}")
 
 
 @dataclass
@@ -44,61 +56,83 @@ class ServiceSpec:
 
 
 @dataclass
-class HandlerSpec:
-    """One entry of a group's ``handlers:`` list."""
-    ref: str                          # "module/name" or a path to a .py file
-    group: str
-    options: dict = field(default_factory=dict)
-    requires: list[str] | None = None  # None: use Handler.requires
-
-
-@dataclass
-class Group:
+class ModuleConfig:
+    """One modules/<name>/config.yaml."""
     name: str
+    dir: Path
     description: str = ""
-    enabled: bool = True
     packages: list[str] = field(default_factory=list)
     aur: list[str] = field(default_factory=list)
     services: dict[str, list[ServiceSpec]] = field(default_factory=dict)
     user_groups: list[str] = field(default_factory=list)
-    handlers: list[HandlerSpec] = field(default_factory=list)
+    aliases: dict[str, str] = field(default_factory=dict)
+    hotkeys: dict[str, dict] = field(default_factory=dict)
+    autostart: dict[str, dict | bool] = field(default_factory=dict)
+    xfconf: list[dict] = field(default_factory=list)
+    options: dict = field(default_factory=dict)
 
 
 @dataclass
 class Config:
     path: Path
     data: dict
-    groups: list[Group]
+    modules: list[ModuleConfig]  # the enabled ones, in run order
 
     @property
     def settings(self) -> dict:
         return self.data["settings"]
 
     @property
-    def shell(self) -> dict:
-        return self.data["shell"]
+    def theme(self) -> dict:
+        return self.data["theme"]
 
     @property
-    def hotkeys(self) -> dict:
-        return self.data["hotkeys"]
+    def shell(self) -> dict:
+        return self.data["shell"]
 
     @property
     def cleanup(self) -> dict:
         return self.data["cleanup"]
 
-    def enabled_groups(self) -> list[Group]:
-        return [g for g in self.groups if g.enabled]
+    @property
+    def aliases(self) -> dict[str, str]:
+        """Terminal aliases of all enabled modules."""
+        return {name: command for m in self.modules for name, command in m.aliases.items()}
+
+    @property
+    def hotkeys(self) -> dict[str, dict]:
+        """Hotkeys of all enabled modules: section -> key -> action."""
+        return {section: {key: action for m in self.modules for key, action in m.hotkeys.get(section, {}).items()}
+                for section in sorted(HOTKEY_KEYS)}
 
     def desired_packages(self) -> set[str]:
-        """Every repo and AUR package named by an enabled group (not only the
-        groups selected with --only). Handlers' ``requires`` check against this."""
-        return {p for g in self.enabled_groups() for p in (*g.packages, *g.aur)}
+        """Every repo and AUR package named by an enabled module (not only
+        the modules selected with --only)."""
+        return {p for m in self.modules for p in (*m.packages, *m.aur)}
 
-    def group(self, name: str) -> Group:
-        for g in self.groups:
-            if g.name == name:
-                return g
-        raise ConfigError(f"unknown group '{name}' (known: {', '.join(g.name for g in self.groups)})")
+    def module(self, name: str) -> ModuleConfig:
+        for m in self.modules:
+            if m.name == name:
+                return m
+        raise ConfigError(f"module '{name}' is not enabled (enabled: {', '.join(m.name for m in self.modules)})")
+
+
+def available_modules() -> list[str]:
+    """Names of all module folders, enabled or not."""
+    return sorted(p.parent.name for p in MODULES_DIR.glob("*/config.yaml") if not p.parent.name.startswith("_"))
+
+
+# -- helpers -------------------------------------------------------------------
+def _read_yaml(path: Path) -> dict:
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except FileNotFoundError:
+        raise ConfigError(f"config file not found: {path}") from None
+    except yaml.YAMLError as error:
+        raise ConfigError(f"{path}: invalid YAML: {error}") from None
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{path}: top level must be a mapping")
+    return raw
 
 
 def _deep_merge(base: dict, override: dict) -> dict:
@@ -111,6 +145,44 @@ def _deep_merge(base: dict, override: dict) -> dict:
     return result
 
 
+def _resolve(value, theme: dict, where: str):
+    """Replace ``${theme.a.b}`` in every string of ``value``. A string that is
+    only a reference takes the referenced value with its type (bool, mapping...)."""
+    if isinstance(value, dict):
+        return {k: _resolve(v, theme, f"{where}.{k}") for k, v in value.items()}
+    if isinstance(value, list):
+        return [_resolve(v, theme, f"{where}[{i}]") for i, v in enumerate(value)]
+    if not isinstance(value, str):
+        return value
+
+    def lookup(ref: str):
+        current: Any = {"theme": theme}
+        for part in ref.split("."):
+            if not isinstance(current, dict) or part not in current:
+                raise ConfigError(f"{where}: '${{{ref}}}' is not set in the global config")
+            current = current[part]
+        return copy.deepcopy(current)
+
+    whole = THEME_REF.fullmatch(value)
+    if whole:
+        return lookup(whole.group(1))
+    return THEME_REF.sub(lambda match: str(lookup(match.group(1))), value)
+
+
+def _check_keys(raw: dict, allowed: set[str], where: str) -> None:
+    unknown = set(raw) - allowed
+    if unknown:
+        raise ConfigError(f"{where}: unknown key(s) {sorted(map(str, unknown))}; allowed: {sorted(allowed)}")
+
+
+def _mapping(value, where: str) -> dict:
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ConfigError(f"{where} must be a mapping")
+    return value
+
+
 def _str_list(value, where: str) -> list[str]:
     if value is None:
         return []
@@ -119,14 +191,10 @@ def _str_list(value, where: str) -> list[str]:
     return list(value)
 
 
+# -- module configs --------------------------------------------------------------
 def _parse_services(raw, where: str) -> dict[str, list[ServiceSpec]]:
-    if raw is None:
-        return {}
-    if not isinstance(raw, dict):
-        raise ConfigError(f"{where} must be a mapping")
-    unknown = set(raw) - SERVICE_KEYS
-    if unknown:
-        raise ConfigError(f"{where}: unknown key(s) {sorted(unknown)}; allowed: {sorted(SERVICE_KEYS)}")
+    raw = _mapping(raw, where)
+    _check_keys(raw, SERVICE_KEYS, where)
     services: dict[str, list[ServiceSpec]] = {}
     for key, entries in raw.items():
         specs = []
@@ -141,77 +209,93 @@ def _parse_services(raw, where: str) -> dict[str, list[ServiceSpec]]:
     return services
 
 
-def _parse_handlers(raw, group: str) -> list[HandlerSpec]:
-    where = f"groups.{group}.handlers"
+def _parse_hotkeys(raw, where: str) -> dict[str, dict]:
+    raw = _mapping(raw, where)
+    _check_keys(raw, HOTKEY_KEYS, where)
+    return {section: _mapping(bindings, f"{where}.{section}") for section, bindings in raw.items()}
+
+
+def _parse_autostart(raw, where: str) -> dict[str, dict | bool]:
+    raw = _mapping(raw, where)
+    for name, entry in raw.items():
+        if not isinstance(entry, bool) and not (isinstance(entry, dict) and entry.get("exec")):
+            raise ConfigError(f"{where}.{name} must be {{name: ..., exec: ...}}, false (disable) or true (re-enable)")
+    return raw
+
+
+def _parse_xfconf(raw, where: str) -> list[dict]:
     if raw is None:
         return []
     if not isinstance(raw, list):
         raise ConfigError(f"{where} must be a list")
-    specs = []
     for entry in raw:
-        if isinstance(entry, str):
-            specs.append(HandlerSpec(entry, group))
-        elif isinstance(entry, dict) and isinstance(entry.get("ref"), str):
-            unknown = set(entry) - {"ref", "options", "requires"}
-            if unknown:
-                raise ConfigError(f"{where}: unknown key(s) {sorted(unknown)} in '{entry['ref']}'")
-            requires = entry.get("requires")
-            specs.append(HandlerSpec(
-                ref=entry["ref"],
-                group=group,
-                options=entry.get("options") or {},
-                requires=None if requires is None else _str_list(requires, f"{where}.requires"),
-            ))
-        else:
-            raise ConfigError(f"{where}: entries must be 'module/name' or {{ref: ..., options: ...}}")
-    return specs
+        if not isinstance(entry, dict) or not {"channel", "property", "value"} <= set(entry):
+            raise ConfigError(f"{where}: {entry} must have channel, property and value")
+        _check_keys(entry, XFCONF_KEYS, where)
+    return raw
 
 
-def _parse_group(name: str, raw) -> Group:
-    where = f"groups.{name}"
-    raw = raw or {}
-    if not isinstance(raw, dict):
-        raise ConfigError(f"{where} must be a mapping")
-    unknown = set(raw) - GROUP_KEYS
-    if unknown:
-        raise ConfigError(f"{where}: unknown key(s) {sorted(unknown)}; allowed: {sorted(GROUP_KEYS)}")
-    return Group(
+def _load_module(name: str, theme: dict, override) -> ModuleConfig:
+    directory = MODULES_DIR / name
+    if not (directory / "config.yaml").is_file():
+        raise ConfigError(f"modules: '{name}' not found, expected {directory / 'config.yaml'} "
+                          f"(available: {', '.join(available_modules())})")
+    where = f"modules/{name}"
+    raw = _deep_merge(_read_yaml(directory / "config.yaml"), _mapping(override, f"overrides.{name}"))
+    _check_keys(raw, MODULE_KEYS, where)
+    raw = _resolve(raw, theme, where)
+    return ModuleConfig(
         name=name,
-        description=str(raw.get("description", "")),
-        enabled=bool(raw.get("enabled", True)),
-        packages=_str_list(raw.get("packages"), f"{where}.packages"),
-        aur=_str_list(raw.get("aur"), f"{where}.aur"),
-        services=_parse_services(raw.get("services"), f"{where}.services"),
-        user_groups=_str_list(raw.get("user_groups"), f"{where}.user_groups"),
-        handlers=_parse_handlers(raw.get("handlers"), name),
+        dir=directory,
+        description=str(raw.get("description") or ""),
+        packages=_str_list(raw.get("packages"), f"{where}: packages"),
+        aur=_str_list(raw.get("aur"), f"{where}: aur"),
+        services=_parse_services(raw.get("services"), f"{where}: services"),
+        user_groups=_str_list(raw.get("user_groups"), f"{where}: user_groups"),
+        aliases={str(k): str(v) for k, v in _mapping(raw.get("aliases"), f"{where}: aliases").items()},
+        hotkeys=_parse_hotkeys(raw.get("hotkeys"), f"{where}: hotkeys"),
+        autostart=_parse_autostart(raw.get("autostart"), f"{where}: autostart"),
+        xfconf=_parse_xfconf(raw.get("xfconf"), f"{where}: xfconf"),
+        options=_mapping(raw.get("options"), f"{where}: options"),
     )
 
 
+def _check_conflicts(modules: list[ModuleConfig]) -> None:
+    """Two modules must not claim the same alias, hotkey or autostart entry:
+    the winner would silently depend on module order."""
+    owners: dict[tuple[str, str], str] = {}
+    for m in modules:
+        claims = [("alias", name) for name in m.aliases] + [("autostart entry", name) for name in m.autostart]
+        claims += [(f"hotkey ({section})", str(key)) for section, keys in m.hotkeys.items() for key in keys]
+        for claim in claims:
+            if claim in owners:
+                raise ConfigError(f"{claim[0]} '{claim[1]}' is set by both modules/{owners[claim]} and modules/{m.name}")
+            owners[claim] = m.name
+
+
+# -- global config ---------------------------------------------------------------
 def load_config(path: Path) -> Config:
-    """Read config.yaml, merge it over DEFAULTS and validate its structure."""
-    try:
-        raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-    except FileNotFoundError:
-        raise ConfigError(f"config file not found: {path}") from None
-    except yaml.YAMLError as error:
-        raise ConfigError(f"{path}: invalid YAML: {error}") from None
-    if not isinstance(raw, dict):
-        raise ConfigError(f"{path}: top level must be a mapping")
-
-    unknown = set(raw) - TOP_LEVEL_KEYS
-    if unknown:
-        raise ConfigError(f"{path}: unknown top-level key(s) {sorted(unknown)}; allowed: {sorted(TOP_LEVEL_KEYS)}")
-
+    """Read the global config, merge it over DEFAULTS and load every enabled module."""
+    path = Path(path)
+    raw = _read_yaml(path)
+    _check_keys(raw, set(DEFAULTS), str(path))
     data = _deep_merge(DEFAULTS, raw)
-    if not isinstance(data["groups"], dict):
-        raise ConfigError("groups must be a mapping of group name -> group")
-    groups = [_parse_group(name, body) for name, body in data["groups"].items()]
+    for key, default in DEFAULTS.items():
+        if isinstance(default, dict):
+            _mapping(data[key], key)
+            data[key] = data[key] or {}
 
+    names = _str_list(data["modules"], "modules")
+    duplicates = sorted({n for n in names if names.count(n) > 1})
+    if duplicates:
+        raise ConfigError(f"modules: listed more than once: {', '.join(duplicates)}")
+    unknown = sorted(set(data["overrides"]) - set(available_modules()))
+    if unknown:
+        raise ConfigError(f"overrides: no such module(s): {', '.join(map(str, unknown))}")
     _str_list(data["shell"]["rc_files"], "shell.rc_files")
     _str_list(data["cleanup"]["keep"], "cleanup.keep")
-    for key in ("aliases",):
-        if not isinstance(data["shell"][key], dict):
-            raise ConfigError(f"shell.{key} must be a mapping")
 
-    log.debug("loaded %s: %d group(s)", path, len(groups))
-    return Config(path=Path(path), data=data, groups=groups)
+    modules = [_load_module(name, data["theme"], data["overrides"].get(name)) for name in names]
+    _check_conflicts(modules)
+    log.debug("loaded %s: %d module(s)", path, len(modules))
+    return Config(path=path, data=data, modules=modules)

@@ -178,7 +178,7 @@ def remove_orphans(ctx: Context) -> None:
 
 
 def handle_unlisted(ctx: Context, remove: bool, keep: list[str]) -> None:
-    """Find explicitly installed packages that no enabled group lists. They are
+    """Find explicitly installed packages that no enabled module lists. They are
     only reported unless ``cleanup.remove_unlisted`` is true."""
     desired = set(expand_groups(ctx, sorted(ctx.config.desired_packages())))
     keep_set = ALWAYS_KEEP | set(keep) | {ctx.config.settings["aur_helper"], f"{ctx.config.settings['aur_helper']}-bin"}
@@ -192,8 +192,8 @@ def handle_unlisted(ctx: Context, remove: bool, keep: list[str]) -> None:
         _invalidate(ctx)
     else:
         log.info("  not in the config: %s", " ".join(unlisted))
-        ctx.notice(f"{len(unlisted)} installed package(s) are not in config.yaml: {' '.join(unlisted)}. "
-                   "Add them to a group or cleanup.keep, or set cleanup.remove_unlisted: true to remove them.")
+        ctx.notice(f"{len(unlisted)} installed package(s) are not in any enabled module: {' '.join(unlisted)}. "
+                   "Add them to a module or cleanup.keep, or set cleanup.remove_unlisted: true to remove them.")
 
 
 def clean_package_cache(ctx: Context, keep: int) -> None:

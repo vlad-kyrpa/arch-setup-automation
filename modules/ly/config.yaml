@@ -1,0 +1,7 @@
+description: ly display manager
+packages: [ly]
+services:
+  enable: [ly@tty2.service]
+  disable: [getty@tty2.service]
+options:
+  settings: {}                # keys in /etc/ly/config.ini, e.g. animation: matrix, clock: "%c", numlock: true

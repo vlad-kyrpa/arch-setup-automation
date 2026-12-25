@@ -1,0 +1,35 @@
+description: fonts, GTK/icon/cursor themes
+# Which theme and fonts are used is set globally (../../config.yaml -> theme).
+# This module installs them and applies them to the desktop.
+packages:
+  - noto-fonts
+  - noto-fonts-emoji
+  - noto-fonts-cjk
+  - ttf-jetbrains-mono-nerd
+  - adwaita-icon-theme
+  - xfconf
+  - git                             # fetches the theme sources
+  - sassc                           # compiles the GTK theme
+options:
+  gtk4: true                        # link the GTK theme into ~/.config/gtk-4.0 for libadwaita apps
+  qt: gtk3                          # Qt apps (VLC, OBS, Telegram, Kdenlive) copy the GTK theme; "" leaves Qt alone
+  # Theme files, only the variants in use. Not from the AUR on purpose: those
+  # packages build every color scheme and accent (300+ themes, 30+ minutes).
+  install:
+    gtk:                            # -> Colloid-Orange-Dark (GTK + xfwm4)
+      accent: orange                # default purple pink red orange yellow green teal grey
+      color: dark                   # standard | light | dark
+      size: standard                # standard | compact
+      buttons: normal               # window buttons: normal (icons) | mac (colored dots)
+      commit: fe11342f37f124f1b29d44cf33e9a06053f4bba2
+    icons:                          # -> Colloid-Orange-Dark (+ -Light, which it links to)
+      accent: orange
+      commit: ceac6608ecd0e40025cbc2ebbd32bf0e0f4ebc6a
+    cursor:
+      name: Bibata-Modern-Classic
+      version: 2.0.7
+      sha256: 7d3495864e5bbef02f5e77de760b2905903b63c71495a78ef6306d19a3b556d8
+xfconf:
+  - {channel: xsettings, property: /Gtk/FontName, value: "${theme.font.family} ${theme.font.size}"}
+  - {channel: xsettings, property: /Gtk/MonospaceFontName, value: "${theme.font.family} ${theme.font.size}"}
+  - {channel: xfwm4, property: /general/title_font, value: "${theme.font.family} ${theme.font.size}"}

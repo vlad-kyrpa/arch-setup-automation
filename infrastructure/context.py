@@ -26,7 +26,6 @@ class Status:
     CHANGED = "changed"            # something was changed
     WOULD_CHANGE = "would change"  # dry run: something would be changed
     SKIPPED = "skipped"            # cannot run here yet; retried next time
-    MISSING = "missing"            # handler referenced in config but not written yet
     FAILED = "failed"
 
 
@@ -77,12 +76,12 @@ def _with_sudo(argv: list[str], sudo: bool) -> list[str]:
 
 
 class Context:
-    """Shared state handed to every step and handler."""
+    """Shared state handed to every step and module."""
 
     def __init__(self, config: Config, dry_run: bool = False, update: bool = True):
         self.config = config
         self.dry_run = dry_run
-        # False with --no-update or settings.update: false. Handlers that
+        # False with --no-update or settings.update: false. Modules that
         # manage software outside pacman (npm, installers) honour it too.
         self.update = update
         self.results: list[StepResult] = []

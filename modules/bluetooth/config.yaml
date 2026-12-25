@@ -1,0 +1,4 @@
+description: BlueZ and the blueman applet
+packages: [bluez, bluez-utils, blueman]
+services:
+  enable: [bluetooth.service]

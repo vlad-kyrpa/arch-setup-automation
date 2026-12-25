@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Orchestrator: reads config.yaml, builds the list of steps and runs them.
+"""Orchestrator: reads the configuration, builds the list of steps and runs them.
 
-Infrastructure lives in ./infrastructure, package/stage specific code in
-./modules/<module>/<name>.py. Start it through ./setup.sh.
+Infrastructure lives in ./infrastructure, everything specific to one app or
+topic in ./modules/<name>/. Start it through ./setup.sh.
 """
 
 import argparse
@@ -14,28 +14,28 @@ import infrastructure as infra
 from infrastructure import Status, log
 
 # Stages in execution order. Each produces one or more steps.
-STAGES = ["update", "packages", "aur", "services", "handlers", "shell", "hotkeys", "cleanup"]
+STAGES = ["update", "packages", "aur", "services", "modules", "shell", "hotkeys", "cleanup"]
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="setup.sh",
-        description="Idempotent Arch Linux desktop setup driven by config.yaml.",
+        description="Idempotent Arch Linux desktop setup built from modules.",
     )
     parser.add_argument("-n", "--dry-run", action="store_true",
                         help="inspect the system and show what would change, without changing anything")
     parser.add_argument("-c", "--config", type=Path, default=infra.DEFAULT_CONFIG,
-                        help="configuration file (default: config.yaml)")
-    parser.add_argument("--only", action="append", default=[], metavar="GROUP[,GROUP]",
-                        help="process only these groups (repeatable)")
-    parser.add_argument("--skip", action="append", default=[], metavar="GROUP[,GROUP]",
-                        help="leave these groups out (repeatable)")
+                        help="global configuration file (default: config.yaml)")
+    parser.add_argument("--only", action="append", default=[], metavar="MODULE[,MODULE]",
+                        help="process only these modules (repeatable)")
+    parser.add_argument("--skip", action="append", default=[], metavar="MODULE[,MODULE]",
+                        help="leave these modules out (repeatable)")
     parser.add_argument("--skip-stage", action="append", default=[], choices=STAGES, metavar="STAGE",
                         help=f"leave out a stage: {', '.join(STAGES)} (repeatable)")
     parser.add_argument("--no-update", action="store_true", help="do not upgrade installed packages")
     parser.add_argument("--no-cleanup", action="store_true", help="do not remove orphans or prune the cache")
     parser.add_argument("--fail-fast", action="store_true", help="stop at the first failed step")
-    parser.add_argument("--list", action="store_true", help="show groups, handlers and stages, then exit")
+    parser.add_argument("--list", action="store_true", help="show modules, their steps and stages, then exit")
     parser.add_argument("-v", "--verbose", action="store_true", help="show debug output and command output")
     return parser.parse_args(argv)
 
@@ -44,16 +44,13 @@ def _split(values: list[str]) -> list[str]:
     return [v.strip() for value in values for v in value.split(",") if v.strip()]
 
 
-def select_groups(config: infra.Config, only: list[str], skip: list[str]) -> list[infra.Group]:
+def select_modules(config: infra.Config, only: list[str], skip: list[str]) -> list[infra.ModuleConfig]:
     for name in (*only, *skip):
-        config.group(name)  # raises ConfigError for unknown names
-    groups = config.enabled_groups()
-    if only:
-        groups = [g for g in groups if g.name in only]
-    return [g for g in groups if g.name not in skip]
+        config.module(name)  # raises ConfigError for unknown names
+    return [m for m in config.modules if (not only or m.name in only) and m.name not in skip]
 
 
-def build_plan(ctx: infra.Context, args: argparse.Namespace, groups: list[infra.Group]):
+def build_plan(ctx: infra.Context, args: argparse.Namespace, modules: list[infra.ModuleConfig]):
     """Return [(step name, callable)] in execution order."""
     settings = ctx.config.settings
     skipped = set(args.skip_stage)
@@ -70,24 +67,24 @@ def build_plan(ctx: infra.Context, args: argparse.Namespace, groups: list[infra.
 
     add("update", "system update", partial(infra.system_update, ctx))
 
-    repo = [p for g in groups for p in g.packages]
+    repo = [p for m in modules for p in m.packages]
     if repo:
         add("packages", "packages", partial(infra.install_packages, ctx, repo))
 
-    aur = [p for g in groups for p in g.aur]
+    aur = [p for m in modules for p in m.aur]
     if aur:
         def install_aur():
             infra.ensure_aur_helper(ctx)
             infra.install_packages(ctx, aur, aur=True)
         add("aur", "aur packages", install_aur)
 
-    for g in groups:
-        if g.services or g.user_groups:
-            add("services", f"services: {g.name}", partial(infra.apply_group_services, ctx, g))
+    for m in modules:
+        if m.services or m.user_groups:
+            add("services", f"{m.name}: services", partial(infra.apply_module_services, ctx, m))
 
-    for g in groups:
-        for spec in g.handlers:
-            add("handlers", f"{g.name}: {spec.ref}", partial(infra.run_handler, ctx, spec))
+    for m in modules:
+        for name, fn in infra.module_steps(ctx, m):
+            add("modules", name, fn)
 
     add("shell", "shell aliases and scripts", partial(infra.setup_shell, ctx))
     add("hotkeys", "hotkeys", partial(infra.apply_hotkeys, ctx))
@@ -96,14 +93,15 @@ def build_plan(ctx: infra.Context, args: argparse.Namespace, groups: list[infra.
 
 
 def print_list(config: infra.Config) -> None:
-    print(f"Config: {config.path}\n\nGroups:")
-    for g in config.groups:
-        state = "" if g.enabled else "  (disabled)"
-        print(f"  {g.name:<22} {len(g.packages):>3} pkg  {len(g.aur):>2} aur{state}"
-              + (f"  - {g.description}" if g.description else ""))
-        for spec in g.handlers:
-            print(f"      handler {spec.ref:<28} {infra.handler_status(spec)}")
-    print(f"\nStages (in order): preflight, {', '.join(STAGES)}")
+    ctx = infra.Context(config, dry_run=True)
+    print(f"Config: {config.path}\n\nEnabled modules (in order):")
+    for m in config.modules:
+        print(f"  {m.name:<20} {len(m.packages):>3} pkg  {len(m.aur):>2} aur" + (f"  - {m.description}" if m.description else ""))
+        for name, _ in infra.module_steps(ctx, m):
+            print(f"      step {name}")
+    disabled = sorted(set(infra.available_modules()) - {m.name for m in config.modules})
+    print(f"\nNot enabled: {', '.join(disabled) or 'none'}")
+    print(f"Stages (in order): preflight, {', '.join(STAGES)}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -115,15 +113,15 @@ def main(argv: list[str] | None = None) -> int:
         if args.list:
             print_list(config)
             return 0
-        groups = select_groups(config, _split(args.only), _split(args.skip))
+        modules = select_modules(config, _split(args.only), _split(args.skip))
     except infra.ConfigError as error:
         log.error("%s", error)
         return 2
 
     ctx = infra.Context(config, dry_run=args.dry_run,
                         update=config.settings["update"] and not args.no_update and "update" not in args.skip_stage)
-    log.info("arch-setup%s | config: %s | groups: %s", " (DRY RUN)" if ctx.dry_run else "",
-             config.path, ", ".join(g.name for g in groups) or "none")
+    log.info("arch-setup%s | config: %s | modules: %s", " (DRY RUN)" if ctx.dry_run else "",
+             config.path, ", ".join(m.name for m in modules) or "none")
     log.info("log file: %s", log_path)
 
     if ctx.run_step("preflight", partial(infra.preflight, ctx)).status == Status.FAILED:
@@ -132,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
 
     fail_fast = args.fail_fast or config.settings["fail_fast"]
     try:
-        for name, fn in build_plan(ctx, args, groups):
+        for name, fn in build_plan(ctx, args, modules):
             if ctx.run_step(name, fn).status == Status.FAILED and fail_fast:
                 log.error("stopping after failed step (fail-fast)")
                 break

@@ -4,7 +4,7 @@ import getpass
 import grp
 import pwd
 
-from .config import Group
+from .config import ModuleConfig
 from .context import Context
 
 ENABLED_STATES = {"enabled", "enabled-runtime", "static", "indirect", "generated", "alias", "linked", "linked-runtime"}
@@ -52,17 +52,17 @@ def ensure_user_in_group(ctx: Context, group: str) -> None:
     ctx.notice(f"Log out and back in: membership in group '{group}' only applies to new sessions.")
 
 
-def apply_group_services(ctx: Context, group: Group) -> None:
-    """Apply a group's ``services:`` and ``user_groups:`` sections."""
+def apply_module_services(ctx: Context, module: ModuleConfig) -> None:
+    """Apply a module's ``services:`` and ``user_groups:`` sections."""
     actions = {
         "enable": (enable_service, False),
         "disable": (disable_service, False),
         "user_enable": (enable_service, True),
         "user_disable": (disable_service, True),
     }
-    for key, specs in group.services.items():
+    for key, specs in module.services.items():
         action, user = actions[key]
         for spec in specs:
             action(ctx, spec.name, user=user, now=spec.now)
-    for name in group.user_groups:
+    for name in module.user_groups:
         ensure_user_in_group(ctx, name)
