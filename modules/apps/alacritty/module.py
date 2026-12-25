@@ -39,7 +39,7 @@ class Module(infra.Module):
         font = self.options.get("font") or {}
         padding = self.options.get("padding") or {"x": 8, "y": 8}
 
-        lines = ["# Managed by arch-setup (modules/alacritty); edit its config.yaml instead.", ""]
+        lines = ["# Managed by arch-setup (module alacritty); edit its config.yaml instead.", ""]
         if theme:
             lines += ["[general]", f'import = ["{THEMES}/{theme}.toml"]', ""]
         lines += [

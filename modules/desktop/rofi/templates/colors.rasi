@@ -1,4 +1,4 @@
-/* Generated from $name by arch-setup (modules/rofi/templates/colors.rasi). Do not edit. */
+/* Generated from $name by arch-setup (module rofi). Do not edit. */
 * {
     bg:        $base00;
     bg-alt:    $base01;

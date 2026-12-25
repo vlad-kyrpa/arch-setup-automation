@@ -7,7 +7,7 @@
       modi: "drun,run,window"
       show_icons: true
 
-Bundled themes are the *.rasi files in modules/rofi/themes/; they
+Bundled themes are the *.rasi files in modules/desktop/rofi/themes/; they
 are copied to ~/.local/share/rofi/themes/ (where `@theme "<name>"` finds
 them). Drop another .rasi there to add one. Writes ~/.config/rofi/config.rasi.
 """
@@ -39,6 +39,6 @@ class Module(infra.Module):
         }
         body = "\n".join(f"    {key}: {_rasi(value)};" for key, value in settings.items())
         theme = self.options.get("theme", self.theme["palette"])
-        content = ("// Managed by arch-setup (modules/rofi); edit its config.yaml instead.\n"
+        content = ("// Managed by arch-setup (module rofi); edit its config.yaml instead.\n"
                    f"configuration {{\n{body}\n}}\n\n@theme \"{theme}\"\n")
         infra.write_file(self.ctx, CONFIG, content, mode=0o644, backup=True)

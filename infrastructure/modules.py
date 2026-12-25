@@ -1,8 +1,8 @@
 """Modules: everything about one app or topic in one folder.
 
-    modules/<name>/config.yaml   what to install and configure (see config.py)
-    modules/<name>/module.py     optional code, defines ``class Module(infra.Module)``
-    modules/<name>/...           helpers (``from .utils import x``), templates, assets
+    modules/<group>/<name>/config.yaml   what to install and configure (see config.py)
+    modules/<group>/<name>/module.py     optional code, defines ``class Module(infra.Module)``
+    modules/<group>/<name>/...           helpers (``from .utils import x``), templates, assets
 """
 
 import importlib.util
@@ -22,7 +22,7 @@ from .theme import render_template
 
 
 class Module:
-    """Base class for modules/<name>/module.py.
+    """Base class for modules/<group>/<name>/module.py.
 
     Class attributes:
         steps: names of the methods to run, in order. Each is a separate step
@@ -77,7 +77,7 @@ class Module:
 
 
 def load_module_class(config: ModuleConfig) -> type[Module]:
-    """Import modules/<name>/module.py as a package, so that it can import
+    """Import modules/<group>/<name>/module.py as a package, so that it can import
     its siblings with ``from .utils import ...``."""
     path = config.dir / "module.py"
     import_name = "arch_setup_module_" + config.name.replace("-", "_")

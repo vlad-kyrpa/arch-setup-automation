@@ -90,7 +90,7 @@ class Module(infra.Module):
                 f"Icon={entry.get('icon', 'utilities-terminal')}",
                 "Terminal=false",
                 "NoDisplay=true",
-                "# Managed by arch-setup (modules/default-apps)",
+                "# Managed by arch-setup (module default-apps)",
             ]) + "\n"
             infra.write_file(self.ctx, f"{APPLICATIONS}/{entry['id']}.desktop", content, mode=0o644)
             resolved[category] = f"{entry['id']}.desktop"
@@ -130,7 +130,7 @@ class Module(infra.Module):
                 f"Name={command.split()[0]}",
                 f"X-XFCE-Commands={command}",
                 f"X-XFCE-CommandsWithParameter={with_param}",
-                "# Managed by arch-setup (modules/default-apps)",
+                "# Managed by arch-setup (module default-apps)",
             ]) + "\n"
             infra.write_file(self.ctx, f"{HELPERS_DIR}/{name}.desktop", content, mode=0o644)
             rc[category] = name

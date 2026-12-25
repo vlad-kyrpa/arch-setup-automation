@@ -1,4 +1,4 @@
-# Generated from $name by arch-setup (modules/alacritty/templates/colors.toml). Do not edit.
+# Generated from $name by arch-setup (module alacritty). Do not edit.
 [colors.primary]
 background = "$base00"
 foreground = "$base05"

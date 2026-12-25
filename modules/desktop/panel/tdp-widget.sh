@@ -1,5 +1,5 @@
 #!/bin/sh
-# Managed by arch-setup (modules/panel/tdp-widget.sh).
+# Managed by arch-setup (module panel).
 # Output for the XFCE panel's genmon plugin: power drawn by the processor chip
 # (CPU + graphics), lightly smoothed. Tooltip: exact values + battery draw.
 for hwmon in /sys/class/hwmon/hwmon*; do

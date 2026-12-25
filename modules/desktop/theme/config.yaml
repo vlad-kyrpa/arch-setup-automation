@@ -1,5 +1,5 @@
 description: fonts, GTK/icon/cursor themes
-# Which theme and fonts are used is set globally (../../config.yaml -> theme).
+# Which theme and fonts are used is set globally (../../../config.yaml -> theme).
 # This module installs them and applies them to the desktop.
 packages:
   - noto-fonts

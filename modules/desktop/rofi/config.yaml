@@ -7,7 +7,7 @@ options:
   font: "${theme.terminal_font.family} 12"
   icon_theme: "${theme.icons}"
 # KDE-style: Alt+Space / Alt+F2 = launcher (KRunner).
-# Super+Space switches EN/UA (modules/xorg, handled by XKB).
+# Super+Space switches EN/UA (modules/desktop/xorg, handled by XKB).
 hotkeys:
   commands:
     "<Alt>space": rofi -show drun

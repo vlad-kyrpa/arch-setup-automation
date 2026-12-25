@@ -1,7 +1,7 @@
 """Loading and validating the configuration.
 
 Two levels: the global config.yaml (settings, which modules run, the shared
-theme) and one modules/<name>/config.yaml per module. Module configs may use
+theme) and one modules/<group>/<name>/config.yaml per module. Module configs may use
 ``${theme.<key>}`` to take a value from the global ``theme:`` section.
 """
 
@@ -25,7 +25,7 @@ DEFAULTS: dict[str, Any] = {
         "fail_fast": False,         # stop at the first failed step
         "hotkeys_backend": "xfce",  # see HOTKEY_BACKENDS in desktop.py
     },
-    "modules": [],
+    "modules": {},                  # group -> enabled modules
     "overrides": {},                # module name -> values merged over that module's config.yaml
     "theme": {},
     "shell": {
@@ -57,8 +57,9 @@ class ServiceSpec:
 
 @dataclass
 class ModuleConfig:
-    """One modules/<name>/config.yaml."""
+    """One modules/<group>/<name>/config.yaml."""
     name: str
+    group: str
     dir: Path
     description: str = ""
     packages: list[str] = field(default_factory=list)
@@ -123,9 +124,18 @@ class Config:
         raise ConfigError(f"module '{name}' is not enabled (enabled: {', '.join(m.name for m in self.modules)})")
 
 
-def available_modules() -> list[str]:
-    """Names of all module folders, enabled or not."""
-    return sorted(p.parent.name for p in MODULES_DIR.glob("*/config.yaml") if not p.parent.name.startswith("_"))
+def available_modules() -> dict[str, Path]:
+    """Every module folder, enabled or not: name -> modules/<group>/<name>."""
+    found: dict[str, Path] = {}
+    for path in sorted(p.parent for p in MODULES_DIR.glob("*/*/config.yaml")):
+        if path.name in found:
+            raise ConfigError(f"two modules are named '{path.name}': {_rel(found[path.name])} and {_rel(path)}")
+        found[path.name] = path
+    return found
+
+
+def _rel(path: Path) -> str:
+    return f"modules/{path.relative_to(MODULES_DIR)}"
 
 
 # -- helpers -------------------------------------------------------------------
@@ -250,17 +260,15 @@ def _parse_xfconf(raw, where: str) -> list[dict]:
     return raw
 
 
-def _load_module(name: str, theme: dict, override) -> ModuleConfig:
-    directory = MODULES_DIR / name
-    if not (directory / "config.yaml").is_file():
-        raise ConfigError(f"modules: '{name}' not found, expected {directory / 'config.yaml'} "
-                          f"(available: {', '.join(available_modules())})")
-    where = f"modules/{name}"
+def _load_module(directory: Path, theme: dict, override) -> ModuleConfig:
+    name = directory.name
+    where = _rel(directory)
     raw = _deep_merge(_read_yaml(directory / "config.yaml"), _mapping(override, f"overrides.{name}"))
     _check_keys(raw, MODULE_KEYS, where)
     raw = _resolve(raw, theme, where)
     return ModuleConfig(
         name=name,
+        group=directory.parent.name,
         dir=directory,
         description=str(raw.get("description") or ""),
         packages=_str_list(raw.get("packages"), f"{where}: packages"),
@@ -286,11 +294,31 @@ def _check_conflicts(modules: list[ModuleConfig]) -> None:
         claims += [(f"hotkey ({section})", str(key)) for section, keys in m.hotkeys.items() for key in keys]
         for claim in claims:
             if claim in owners:
-                raise ConfigError(f"{claim[0]} '{claim[1]}' is set by both modules/{owners[claim]} and modules/{m.name}")
-            owners[claim] = m.name
+                raise ConfigError(f"{claim[0]} '{claim[1]}' is set by both {owners[claim]} and {_rel(m.dir)}")
+            owners[claim] = _rel(m.dir)
 
 
 # -- global config ---------------------------------------------------------------
+def _enabled_modules(groups: dict, available: dict[str, Path]) -> list[Path]:
+    """The folders of the modules listed under ``modules:``, in order."""
+    enabled: list[Path] = []
+    for group, names in groups.items():
+        if group in available:
+            raise ConfigError(f"modules: '{group}' is both a group and a module; rename one of them")
+        for name in _str_list(names, f"modules.{group}"):
+            directory = MODULES_DIR / str(group) / name
+            if name not in available:
+                raise ConfigError(f"modules.{group}: '{name}' not found, expected {_rel(directory)}/config.yaml "
+                                  f"(available: {', '.join(available)})")
+            if available[name] != directory:
+                raise ConfigError(f"modules.{group}: '{name}' is in {_rel(available[name])}; "
+                                  "list it under that group or move the folder")
+            if directory in enabled:
+                raise ConfigError(f"modules.{group}: '{name}' is listed more than once")
+            enabled.append(directory)
+    return enabled
+
+
 def load_config(path: Path) -> Config:
     """Read the global config, merge it over DEFAULTS and load every enabled module."""
     path = Path(path)
@@ -302,17 +330,15 @@ def load_config(path: Path) -> Config:
             _mapping(data[key], key)
             data[key] = data[key] or {}
 
-    names = _str_list(data["modules"], "modules")
-    duplicates = sorted({n for n in names if names.count(n) > 1})
-    if duplicates:
-        raise ConfigError(f"modules: listed more than once: {', '.join(duplicates)}")
-    unknown = sorted(set(data["overrides"]) - set(available_modules()))
+    available = available_modules()
+    enabled = _enabled_modules(data["modules"], available)
+    unknown = sorted(set(data["overrides"]) - set(available))
     if unknown:
         raise ConfigError(f"overrides: no such module(s): {', '.join(map(str, unknown))}")
     _str_list(data["shell"]["rc_files"], "shell.rc_files")
     _str_list(data["cleanup"]["keep"], "cleanup.keep")
 
-    modules = [_load_module(name, data["theme"], data["overrides"].get(name)) for name in names]
+    modules = [_load_module(directory, data["theme"], data["overrides"].get(directory.name)) for directory in enabled]
     _check_conflicts(modules)
     log.debug("loaded %s: %d module(s)", path, len(modules))
     return Config(path=path, data=data, modules=modules)

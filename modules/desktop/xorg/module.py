@@ -16,7 +16,7 @@ import infrastructure as infra
 XORG_CONF = Path("/etc/X11/xorg.conf.d")
 
 SWCURSOR = """\
-# Managed by arch-setup (modules/xorg).
+# Managed by arch-setup (module xorg).
 # Draw the mouse pointer in software: the hardware cursor is invisible here.
 Section "Device"
     Identifier "modesetting-swcursor"
@@ -28,7 +28,7 @@ EndSection
 
 def render_keyboard(layouts: list[str], variants: list[str], options: list[str]) -> str:
     lines = [
-        "# Managed by arch-setup (modules/xorg).",
+        "# Managed by arch-setup (module xorg).",
         'Section "InputClass"',
         '    Identifier "system-keyboard"',
         '    MatchIsKeyboard "on"',

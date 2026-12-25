@@ -88,7 +88,7 @@ def apply_autostart(ctx: Context, module: ModuleConfig) -> None:
             if path.is_file() and "Hidden=true" in path.read_text().splitlines():
                 changed |= remove_file(ctx, path)
             continue
-        lines = [f"# Managed by arch-setup (modules/{module.name}/config.yaml).", "[Desktop Entry]", "Type=Application"]
+        lines = [f"# Managed by arch-setup (module {module.name}).", "[Desktop Entry]", "Type=Application"]
         if entry is False:
             lines += [f"Name={name}", "Hidden=true"]
         else:

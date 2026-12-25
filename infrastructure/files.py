@@ -97,7 +97,7 @@ def ensure_mode(ctx: Context, path, mode: int, *, sudo: bool = False) -> bool:
 
 
 def copy_file(ctx: Context, src, dest, *, mode: int | None = None, sudo: bool = False, backup: bool = False) -> bool:
-    """Copy a file from the repository (e.g. modules/<m>/config.ini) to ``dest``."""
+    """Copy a file from the repository (e.g. modules/<group>/<name>/config.ini) to ``dest``."""
     src = Path(src)
     return write_file(ctx, dest, src.read_bytes(), mode=mode if mode is not None else src.stat().st_mode & 0o777,
                       sudo=sudo, backup=backup)

@@ -2,7 +2,7 @@
 """Orchestrator: reads the configuration, builds the list of steps and runs them.
 
 Infrastructure lives in ./infrastructure, everything specific to one app or
-topic in ./modules/<name>/. Start it through ./setup.sh.
+topic in ./modules/<group>/<name>/. Start it through ./setup.sh.
 """
 
 import argparse
@@ -27,9 +27,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("-c", "--config", type=Path, default=infra.DEFAULT_CONFIG,
                         help="global configuration file (default: config.yaml)")
     parser.add_argument("--only", action="append", default=[], metavar="MODULE[,MODULE]",
-                        help="process only these modules (repeatable)")
+                        help="process only these modules or groups (repeatable)")
     parser.add_argument("--skip", action="append", default=[], metavar="MODULE[,MODULE]",
-                        help="leave these modules out (repeatable)")
+                        help="leave these modules or groups out (repeatable)")
     parser.add_argument("--skip-stage", action="append", default=[], choices=STAGES, metavar="STAGE",
                         help=f"leave out a stage: {', '.join(STAGES)} (repeatable)")
     parser.add_argument("--no-update", action="store_true", help="do not upgrade installed packages")
@@ -45,9 +45,15 @@ def _split(values: list[str]) -> list[str]:
 
 
 def select_modules(config: infra.Config, only: list[str], skip: list[str]) -> list[infra.ModuleConfig]:
+    """Apply --only and --skip; both take module and group names."""
+    groups = {m.group for m in config.modules}
     for name in (*only, *skip):
-        config.module(name)  # raises ConfigError for unknown names
-    return [m for m in config.modules if (not only or m.name in only) and m.name not in skip]
+        if name not in groups:
+            config.module(name)  # raises ConfigError for unknown names
+
+    def named(m: infra.ModuleConfig, names: list[str]) -> bool:
+        return m.name in names or m.group in names
+    return [m for m in config.modules if (not only or named(m, only)) and not named(m, skip)]
 
 
 def build_plan(ctx: infra.Context, args: argparse.Namespace, modules: list[infra.ModuleConfig]):
@@ -95,11 +101,16 @@ def build_plan(ctx: infra.Context, args: argparse.Namespace, modules: list[infra
 def print_list(config: infra.Config) -> None:
     ctx = infra.Context(config, dry_run=True)
     print(f"Config: {config.path}\n\nEnabled modules (in order):")
+    group = None
     for m in config.modules:
+        if m.group != group:
+            group = m.group
+            print(f"\n{group}")
         print(f"  {m.name:<20} {len(m.packages):>3} pkg  {len(m.aur):>2} aur" + (f"  - {m.description}" if m.description else ""))
         for name, _ in infra.module_steps(ctx, m):
             print(f"      step {name}")
-    disabled = sorted(set(infra.available_modules()) - {m.name for m in config.modules})
+    enabled = {m.name for m in config.modules}
+    disabled = [f"{path.parent.name}/{name}" for name, path in infra.available_modules().items() if name not in enabled]
     print(f"\nNot enabled: {', '.join(disabled) or 'none'}")
     print(f"Stages (in order): preflight, {', '.join(STAGES)}")
 

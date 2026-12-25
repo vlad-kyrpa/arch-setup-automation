@@ -1,5 +1,5 @@
-# Copy this folder to modules/<name>/ and add <name> to `modules:` in the
-# global config.yaml. Every key is optional; delete what you don't need.
+# Copy this folder to modules/<group>/<name>/ and add <name> to that group under
+# `modules:` in the global config.yaml. Every key is optional; delete what you don't need.
 description: one line, shown by --list
 packages: [some-package]              # official repos (pacman), package groups allowed
 aur: []                               # AUR packages

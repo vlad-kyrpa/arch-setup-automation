@@ -35,8 +35,8 @@ for the sudo password once, at the start.
 | Option                 | Effect                                                                                                   |
 | ---------------------- | -------------------------------------------------------------------------------------------------------- |
 | `-n`, `--dry-run`      | Inspect the system and print what would change. Nothing is changed and no sudo password is needed.       |
-| `--only MODULE[,MODULE]` | Process only these modules (repeatable). Aliases and hotkeys always cover all enabled modules. |
-| `--skip MODULE[,MODULE]` | Leave these modules out (repeatable). |
+| `--only MODULE[,MODULE]` | Process only these modules or groups (repeatable). Aliases and hotkeys always cover all enabled modules. |
+| `--skip MODULE[,MODULE]` | Leave these modules or groups out (repeatable). |
 | `--skip-stage STAGE` | Leave out one stage: `update`, `packages`, `aur`, `services`, `modules`, `shell`, `hotkeys`, `cleanup`. |
 | `--no-update`          | Don't upgrade installed packages on this run.                                                            |
 | `--no-cleanup`         | Don't remove orphans or prune the package cache on this run.                                             |
@@ -56,7 +56,7 @@ setup.sh                     bash: checks it is Arch and not root, installs pyth
   ▼
 main.py                      orchestration only: parses arguments, loads the config, builds the plan,
   │                          runs each step, prints the summary
-  ├─ load_config()           global config.yaml + modules/<name>/config.yaml, validated (typos are errors)
+  ├─ load_config()           global config.yaml + modules/*/*/config.yaml, validated (typos are errors)
   ├─ preflight               Arch?, not root?, required tools present, sudo once + keep-alive
   └─ plan (in this order)
        1. update             pacman -Syu (+ AUR helper -Sua); keyring upgraded first if needed
@@ -137,7 +137,7 @@ Each operation checks the current state before it acts:
 setup.sh                      entry point (bash bootstrap)
 main.py                       orchestrator: argument parsing, plan, step loop, summary
 config.yaml                   global config: enabled modules, theme and fonts, system-wide settings
-modules/<name>/               one app or topic, self-contained
+modules/<group>/<name>/       one app or topic, self-contained
   config.yaml                 packages, services, hotkeys, aliases, autostart, xfconf, options
   module.py                   optional: code for what config.yaml can't express
   <anything else>             helpers (utils.py), templates/, themes/, icons, scripts
@@ -177,7 +177,9 @@ settings:
   fail_fast: false
   hotkeys_backend: xfce
 
-modules: [xorg, xfce, theme, rofi] # enabled modules, in run order
+modules: # enabled modules, in run order; the groups are the folders in ./modules
+  desktop: [xorg, xfce, theme, rofi]
+  apps: [alacritty, nemo]
 
 theme: # free-form; modules read it as ${theme.<key>}
   palette: colloid-dark # themes/<name>.yaml
@@ -201,7 +203,7 @@ overrides: # optional: values merged over a module's config.yaml
 
 ## Module config
 
-`modules/<name>/config.yaml`. Every key is optional.
+`modules/<group>/<name>/config.yaml`. Every key is optional.
 
 ```yaml
 description: ... # shown by --list
@@ -254,16 +256,21 @@ enabled module". To remove those, set `cleanup.remove_unlisted: true` or run
 already set up stay until you undo them. For an autostart entry, set it to
 `false` before you disable the module, or delete it from `~/.config/autostart`.
 
+**Group modules.** A group is just a folder in `modules/`. To move a module,
+move its folder and its line under `modules:`; to add a group, create the
+folder and the key. Module names are unique across groups, so `--only` and
+`overrides:` use the plain name.
+
 **Add a module.** See [Extending](#extending-writing-a-module).
 
 **Change the font or theme.** Edit `theme:` in the global config. A
 Colloid or Bibata variant is downloaded and built from its name (a new Bibata
-cursor also needs its checksum in `modules/theme/config.yaml`). For any other
+cursor also needs its checksum in `modules/desktop/theme/config.yaml`). For any other
 theme, add its package there. For different app
 colors, edit the palette in `themes/` or add one and set `theme.palette`.
 
 **Add a terminal alias or hotkey.** Put it in the module of the app it starts.
-General aliases go into `modules/shell/config.yaml`. Open a new shell, or run
+General aliases go into `modules/system/shell/config.yaml`. Open a new shell, or run
 `. ~/.config/arch-setup/aliases.sh`, to use a new alias. Hotkey syntax follows
 XFCE: `<Super>`, `<Primary>` (Ctrl), `<Alt>`, `<Shift>`, for example
 `<Primary><Alt>t`. Hotkeys need a running XFCE session, so on a fresh install
@@ -296,8 +303,8 @@ values under `overrides:`, and run `./setup.sh -c laptop.yaml`.
 
 ## Extending: writing a module
 
-1. **Copy the template**: `cp -r modules/_template modules/foo`, and add `foo`
-   to `modules:` in the global config.
+1. **Copy the template**: `cp -r modules/_template modules/apps/foo`, and add
+   `foo` to that group under `modules:` in the global config.
 2. **Fill in `config.yaml`.** Packages, services, hotkeys, aliases, autostart
    and xfconf settings need no code. If that covers it, delete `module.py`.
 3. **Write `module.py`** for the rest, such as a config file, a `git clone` or
@@ -407,10 +414,10 @@ tracebacks. With `-v` the same details are printed on the console.
 | Symptom                                                   | Cause / fix                                                                                                           |
 | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `not found in the repositories: X`                        | X is misspelled or is an AUR package. Move it to `aur:`.                                                              |
-| `modules: 'X' not found` | The global config lists a module without a `modules/X/config.yaml`. |
+| `modules.G: 'X' not found` | The global config lists a module without a `modules/G/X/config.yaml`. |
 | `hotkeys` or an xfconf step is `skipped` | It needs a running XFCE session. Rerun from a terminal inside XFCE. |
 | A step is `skipped: required package(s) not in the module's config.yaml` | Add the package to that module's `packages:` or `aur:`. |
-| Mouse pointer invisible (moves and clicks, not drawn) | Hardware cursor not drawn by modesetting. `software_cursor: true` in `modules/xorg` fixes it; log out/in after the run. |
+| Mouse pointer invisible (moves and clicks, not drawn) | Hardware cursor not drawn by modesetting. `software_cursor: true` in `modules/desktop/xorg` fixes it; log out/in after the run. |
 | X won't start after enabling `software_cursor` | From a TTY: `sudo rm /etc/X11/xorg.conf.d/20-swcursor.conf`, then set it to `false` (e.g. proprietary nvidia). |
 | `docker` group has no effect                              | Log out and back in. Group membership applies to new sessions.                                                        |
 | A step failed with `command failed (exit N)`              | The last output lines are shown. The full output is in `latest.log`.                                                  |

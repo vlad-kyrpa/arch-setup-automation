@@ -164,7 +164,7 @@ class ThemeInstaller:
         self.ctx.run(["git", "init", "-q", work], track=False)
         self.ctx.run(["git", "-C", work, "fetch", "-q", "--depth", "1", repo, commit], track=False)
         self.ctx.run(["git", "-C", work, "checkout", "-q", "FETCH_HEAD"], track=False)
-        # The GTK installer restarts the panel, which modules/panel handles.
+        # The GTK installer restarts the panel, which the panel module handles.
         script = work / "install.sh"
         script.write_text(script.read_text(encoding="utf-8").replace("xfce4-panel -r", ":"), encoding="utf-8")
         self.ctx.run(["bash", script, "-d", out, *args], cwd=work, track=False)

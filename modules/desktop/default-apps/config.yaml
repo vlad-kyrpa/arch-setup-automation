@@ -1,7 +1,7 @@
 description: applies the default apps that the other modules declare
 packages: [xdg-utils]
 # Which app is the default for what is declared by the app's own module, under
-# `default_apps:` (e.g. modules/nemo/config.yaml). This module writes the result to
+# `default_apps:` (e.g. modules/apps/nemo/config.yaml). This module writes the result to
 # ~/.config/mimeapps.list (xdg-open / Nemo / browsers), XFCE "preferred
 # applications" (exo-open) and Nemo's "Open in Terminal".
 options:

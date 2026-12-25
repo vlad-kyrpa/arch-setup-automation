@@ -1,4 +1,4 @@
--- Generated from $name by arch-setup (modules/neovim/templates/colorscheme.lua). Do not edit:
+-- Generated from $name by arch-setup (module neovim). Do not edit:
 -- change themes/$slug.yaml and rerun ./setup.sh.
 -- LazyVim plugin spec: Base16 colors through mini.base16.
 return {

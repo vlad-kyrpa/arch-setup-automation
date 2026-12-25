@@ -21,7 +21,7 @@ UNIT = "arch-setup-power.service"
 SERVICE = Path("/etc/systemd/system") / UNIT
 RULE = Path("/etc/udev/rules.d/90-arch-setup-power.rules")
 
-HEADER = "# Managed by arch-setup (modules/power).\n"
+HEADER = "# Managed by arch-setup (module power).\n"
 
 SERVICE_CONTENT = HEADER + f"""\
 [Unit]

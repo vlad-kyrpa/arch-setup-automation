@@ -1,5 +1,5 @@
 # Global arch-setup configuration: which modules run, and what they share.
-# Everything specific to one module lives in modules/<name>/config.yaml.
+# Everything specific to one module lives in modules/<group>/<name>/config.yaml.
 # Edit, then rerun ./setup.sh (try --dry-run first). Reference: README.md.
 
 settings:
@@ -9,43 +9,51 @@ settings:
   fail_fast: false      # stop at the first failed step
   hotkeys_backend: xfce # what the modules' `hotkeys` are written to
 
-# Enabled modules, in the order they run. Each is a folder in ./modules.
-# Comment a line out to disable that module with everything it brings:
-# packages, services, hotkeys, aliases, autostart entries and code.
+# Enabled modules, in the order they run. The groups are the folders in
+# ./modules, so desktop -> rofi is modules/desktop/rofi. Comment a line out to
+# disable that module with everything it brings: packages, services, hotkeys,
+# aliases, default apps, autostart entries and code.
 modules:
-  - xorg
-  - xfce
-  - redshift
-  - ly
-  - audio
-  - network
-  - bluetooth
-  - power
-  - webcam
-  - desktop-integration
-  - theme
-  - panel
-  - multimedia
-  - easyeffects
-  - communication
-  - utilities
-  - nemo
-  - rofi
-  - alacritty
-  - development
-  - neovim
-  - npm
-  - claude-code
-  - docker
-  - notes
-  - shell
-  - default-apps        # applies the `default_apps:` of all enabled modules
+  system:
+    - network
+    - bluetooth
+    - audio
+    - power
+    - webcam
+    - utilities
+    - shell
+
+  desktop:
+    - xorg
+    - xfce
+    - ly
+    - desktop-integration
+    - theme
+    - panel
+    - redshift
+    - rofi
+    - default-apps        # applies the `default_apps:` of all enabled modules
+
+  apps:
+    - alacritty
+    - nemo
+    - communication
+    - multimedia
+    - easyeffects
+    - notes
+
+  development:
+    - dev-tools
+    - neovim
+    - npm
+    - claude-code
+    - docker
 
 # Shared look. Module configs use these values as ${theme.<key>}, for example
 # "${theme.font.family} ${theme.font.size}".
 # To switch themes, change the names here. Colloid and Bibata variants are
-# downloaded and built by name (modules/theme); for any other theme add its
-# package to modules/theme/config.yaml. Installed themes:
+# downloaded and built by name (modules/desktop/theme); for any other theme add its
+# package to modules/desktop/theme/config.yaml. Installed themes:
 #   ls /usr/share/themes ~/.local/share/themes /usr/share/icons ~/.local/share/icons ~/.icons
 theme:
   palette: colloid-dark             # themes/<name>.yaml, colors for alacritty, rofi, neovim, panel
