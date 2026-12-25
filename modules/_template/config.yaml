@@ -13,6 +13,7 @@ aliases: {}                           # terminal alias: command
 hotkeys:
   commands: {}                        # "<Super>Return": alacritty
   window_manager: {}                  # "<Super>q": close_window_key; null unbinds
+default_apps: {}                      # category: app.desktop, e.g. browser, video, text; terminal: command
 autostart: {}                         # id: {name: ..., exec: ...} | false (disable system entry) | true (re-enable)
 xfconf: []                            # {channel: ..., property: ..., value: ..., type: optional}
 options:                              # free-form, module.py reads it as self.options

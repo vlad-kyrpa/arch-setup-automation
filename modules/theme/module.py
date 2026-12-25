@@ -1,7 +1,7 @@
 """Desktop theme: GTK, window borders, icons, cursor and dark/light preference.
 
 The names come from the global config (config.yaml -> theme).
-  files  installs the theme variants listed in options.install (installer.py)
+  files  downloads and builds them if they are Colloid / Bibata (installer.py)
   apply  selects them on the desktop
 
 What `apply` sets:
@@ -13,7 +13,7 @@ What `apply` sets:
   ~/.config/gtk-4.0/{gtk.css,gtk-dark.css,assets}   libadwaita apps follow the theme
   /etc/environment QT_QPA_PLATFORMTHEME=gtk3        Qt apps (VLC, OBS, Telegram) follow it too
 
-Switching themes = change the global names (and what options.install builds).
+Switching themes = change the global names.
 """
 
 import shutil
@@ -46,7 +46,7 @@ class Module(infra.Module):
 
     def files(self):
         self.require("git", "sassc")
-        ThemeInstaller(self.ctx, self.options.get("install") or {}).run()
+        ThemeInstaller(self.ctx, self.theme, self.options.get("sources") or {}).run()
 
     def apply(self):
         o, theme = self.options, self.theme

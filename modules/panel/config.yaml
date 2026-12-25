@@ -5,6 +5,8 @@ packages:
   - xfce4-xkb-plugin                # EN/UA indicator
   - xfce4-pulseaudio-plugin         # volume, devices, mic
   - xfce4-genmon-plugin             # shows a script's output (watts)
+  - xfce4-notifyd                   # notification-plugin
+  - xfce4-power-manager             # power-manager-plugin
 options:
   dark_mode: "${theme.dark}"
   # Plugin types: xfconf-query -c xfce4-panel -p /plugins -l -v

@@ -27,9 +27,9 @@ class Module:
     Class attributes:
         steps: names of the methods to run, in order. Each is a separate step
             in the summary, and one failing does not stop the others.
-        requires: packages every step needs. They must be listed by an enabled
-            module (and, outside dry-run, installed), otherwise the steps are
-            skipped. For a single step call ``self.require(...)`` instead.
+        requires: packages every step needs. They must be in this module's own
+            config.yaml (and, outside dry-run, installed), otherwise the steps
+            are skipped. For a single step call ``self.require(...)`` instead.
 
     Available on the instance:
         self.ctx      the run Context (dry_run flag, run/query)
@@ -44,6 +44,7 @@ class Module:
 
     def __init__(self, ctx: Context, config: ModuleConfig):
         self.ctx = ctx
+        self.packages: set[str] = {*config.packages, *config.aur}
         self.options: dict = config.options
         self.theme: dict = ctx.config.theme
         self.dir: Path = config.dir
@@ -61,9 +62,9 @@ class Module:
 
     def require(self, *packages: str) -> None:
         """Skip the current step unless these packages are available."""
-        not_configured = [p for p in packages if p not in self.ctx.config.desired_packages()]
+        not_configured = [p for p in packages if p not in self.packages]
         if not_configured:
-            raise Skip(f"required package(s) not in config: {', '.join(not_configured)}")
+            raise Skip(f"required package(s) not in the module's config.yaml: {', '.join(not_configured)}")
         if not self.dry_run:
             not_installed = [p for p in packages if p not in installed_packages(self.ctx)]
             if not_installed:

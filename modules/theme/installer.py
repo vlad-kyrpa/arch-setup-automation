@@ -4,23 +4,16 @@ The AUR packages for Colloid build every color scheme, accent and size (over
 300 GTK themes, 30+ minutes). This runs the upstream installers for a single
 variant instead, and downloads one prebuilt Bibata cursor.
 
-    options:
-      install:
-        gtk:                      # -> ~/.local/share/themes/Colloid[-Accent][-Color][-Compact]
-          accent: orange          # default purple pink red orange yellow green teal grey
-          color: dark             # standard (follows light/dark) | light | dark
-          size: standard          # standard | compact
-          buttons: normal         # window buttons: normal (icons) | mac (colored dots)
-          commit: <sha>           # pinned upstream version
-        icons:                    # -> ~/.local/share/icons/Colloid[-Accent]{,-Light,-Dark}
-          accent: orange
-          commit: <sha>
-        cursor:                   # -> ~/.icons/<name>
-          name: Bibata-Modern-Classic
-          version: 2.0.7
-          sha256: <sha256 of <name>.tar.xz>
+The variants come from the names in the global theme:
 
-Leave out a section to skip it. Each installed theme holds a stamp file with
+    gtk, xfwm4   Colloid[-Accent][-Light|-Dark][-Compact]  -> ~/.local/share/themes
+    icons        Colloid[-Accent][-Light|-Dark]            -> ~/.local/share/icons
+    cursor.name  Bibata-*                                  -> ~/.icons
+
+Other names are left alone: install those with a package. The pinned upstream
+versions are in ``options.sources``.
+
+Each installed theme holds a stamp file with
 the options it was built from, so reruns do nothing until you change them.
 """
 
@@ -38,34 +31,62 @@ CURSOR_URL = "https://github.com/ful1e5/Bibata_Cursor/releases/download/v{versio
 STAMP = ".arch-setup"
 
 
+ACCENTS = ("purple", "pink", "red", "orange", "yellow", "green", "teal", "grey")
+
+
 def suffix(value: str) -> str:
     return "" if value in ("default", "standard") else f"-{value.capitalize()}"
 
 
+def parse_colloid(name: str) -> tuple[str, str, str] | None:
+    """'Colloid-Orange-Dark' -> (accent, color, size) as the upstream installer
+    spells them; None for a theme that isn't Colloid."""
+    base, *parts = name.split("-")
+    if base != "Colloid":
+        return None
+    accent, color, size = "default", "standard", "standard"
+    for part in map(str.lower, parts):
+        if part in ACCENTS:
+            accent = part
+        elif part in ("light", "dark"):
+            color = part
+        elif part == "compact":
+            size = part
+    if f"Colloid{suffix(accent)}{suffix(color)}{suffix(size)}" != name:
+        raise infra.SetupError(f"unknown Colloid variant '{name}', expected Colloid[-Accent][-Light|-Dark][-Compact] "
+                               f"with accent {', '.join(a.capitalize() for a in ACCENTS)}")
+    return accent, color, size
+
+
 class ThemeInstaller:
-    def __init__(self, ctx: infra.Context, options: dict):
+    def __init__(self, ctx: infra.Context, theme: dict, sources: dict):
         self.ctx = ctx
-        self.options = options
+        self.theme = theme
+        self.sources = sources
 
     def run(self):
+        theme = self.theme
+        jobs = [(self.gtk, "gtk", name) for name in dict.fromkeys((theme.get("gtk"), theme.get("xfwm4")))]
+        jobs += [(self.icons, "icons", theme.get("icons")), (self.cursor, "cursor", (theme.get("cursor") or {}).get("name"))]
         # Independent downloads: one failing must not stop the others.
         errors = []
-        for section, install in (("gtk", self.gtk), ("icons", self.icons), ("cursor", self.cursor)):
-            options = self.options.get(section)
-            if not options:
+        for install, section, name in jobs:
+            if not name:
                 continue
             try:
-                install(options)
+                install(name, self.sources.get(section) or {})
             except KeyError as exc:
-                errors.append(f"{section}: missing option {exc}")
+                errors.append(f"{name}: options.sources.{section} has no {exc}")
             except infra.SetupError as exc:
-                errors.append(f"{section}: {exc}")
+                errors.append(f"{name}: {exc}")
         if errors:
             raise infra.SetupError("; ".join(errors))
 
-    def gtk(self, o: dict):
-        accent, color, size = o.get("accent", "default"), o.get("color", "dark"), o.get("size", "standard")
-        name = f"Colloid{suffix(accent)}{suffix(color)}{suffix(size)}"
+    def gtk(self, name: str, o: dict):
+        variant = parse_colloid(name)
+        if variant is None:
+            return
+        accent, color, size = variant
         source, tweaks = f"{GTK_REPO} {o['commit']}", ()
         buttons = o.get("buttons", "mac")
         if buttons not in ("normal", "mac"):
@@ -89,16 +110,25 @@ class ThemeInstaller:
         self.ctx.run([*query, "-s", name], track=False)
         self.ctx.notice("Window theme rebuilt; restart open GTK apps to update buttons they draw themselves.")
 
-    def icons(self, o: dict):
-        accent = o.get("accent", "default")
-        # The -Dark theme links into -Light, so the installer's three folders stay together.
+    def icons(self, name: str, o: dict):
+        variant = parse_colloid(name)
+        if variant is None:
+            return
+        accent, _, size = variant
+        if size != "standard":
+            raise infra.SetupError("Colloid icons have no -Compact variant")
+        # The installer always creates the plain, -Light and -Dark folders, and -Dark links into -Light.
         self.install(f"Colloid{suffix(accent)}-Dark", "~/.local/share/icons", f"{ICON_REPO} {o['commit']}",
                      lambda work, out: self.colloid(ICON_REPO, o["commit"], work, out, "-s", "default", "-t", accent))
 
-    def cursor(self, o: dict):
-        name, url = o["name"], CURSOR_URL.format(**o)
-        self.install(name, "~/.icons", f"{url} {o['sha256']}",
-                     lambda work, out: self.download(url, o["sha256"], work, out))
+    def cursor(self, name: str, o: dict):
+        if not name.startswith("Bibata-"):
+            return
+        url = CURSOR_URL.format(name=name, version=o["version"])
+        sha256 = (o.get("sha256") or {}).get(name)
+        if not sha256:
+            raise infra.SetupError(f"add the checksum of {url} to options.sources.cursor.sha256")
+        self.install(name, "~/.icons", f"{url} {sha256}", lambda work, out: self.download(url, sha256, work, out))
 
     def install(self, name: str, dest: str, source: str, build) -> bool:
         """Build into a temporary directory, then swap the result into

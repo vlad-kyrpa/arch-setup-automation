@@ -7,8 +7,8 @@ import infrastructure as infra
 
 
 class Module(infra.Module):
-    # Skipped unless an enabled module lists these packages (and, outside
-    # dry-run, they are installed).
+    # Skipped unless this module's config.yaml lists these packages (and,
+    # outside dry-run, they are installed).
     requires = ("some-package",)
 
     # One summary line per method; one failing does not stop the others.

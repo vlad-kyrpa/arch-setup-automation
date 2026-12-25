@@ -217,6 +217,10 @@ aliases: { lg: lazygit } # terminal aliases
 hotkeys:
   commands: { "<Super>Return": alacritty } # key → command
   window_manager: { "<Super>q": close_window_key } # key → xfwm4 action, null unbinds
+default_apps:
+  browser: foo.desktop # also file_manager, video, audio, image, pdf, archive, text
+  terminal: foo # the terminal's command
+  text: { id: foo-terminal, name: Foo, exec: foo %F } # terminal program, opened in the default terminal
 autostart:
   some-app: { name: Some App, exec: some-app --hidden } # start at login
   other-app: false # disable the system's autostart entry; true re-enables it
@@ -228,11 +232,13 @@ options: { any: data } # handed to module.py as self.options
 - `${theme.<key>}` inserts a value from the global config. A value that is
   only a reference keeps its type, so `font: "${theme.terminal_font}"` passes
   the whole mapping.
-- A module lists every package it needs, even if another module lists it too.
-  Duplicates are harmless, and the module keeps working on its own.
+- Modules never refer to each other, and there are no dependency declarations.
+  A module lists every package it needs, even if another one lists it too
+  (duplicates are harmless). What combines several modules, such as hotkeys,
+  aliases and default apps, is declared by each app's module and collected.
 - Unknown keys are an error, so a typo such as `pacakges:` stops the run
-  instead of being ignored. So is the same alias, hotkey or autostart entry in
-  two enabled modules.
+  instead of being ignored. So is the same alias, hotkey, default app or autostart
+  entry in two enabled modules.
 
 ## Maintaining: common tasks
 
@@ -250,9 +256,10 @@ already set up stay until you undo them. For an autostart entry, set it to
 
 **Add a module.** See [Extending](#extending-writing-a-module).
 
-**Change the font or theme.** Edit `theme:` in the global config. For a
-different theme variant also change `options.install` in
-`modules/theme/config.yaml`, which downloads and builds it. For different
+**Change the font or theme.** Edit `theme:` in the global config. A
+Colloid or Bibata variant is downloaded and built from its name (a new Bibata
+cursor also needs its checksum in `modules/theme/config.yaml`). For any other
+theme, add its package there. For different app
 colors, edit the palette in `themes/` or add one and set `theme.palette`.
 
 **Add a terminal alias or hotkey.** Put it in the module of the app it starts.
@@ -261,6 +268,10 @@ General aliases go into `modules/shell/config.yaml`. Open a new shell, or run
 XFCE: `<Super>`, `<Primary>` (Ctrl), `<Alt>`, `<Shift>`, for example
 `<Primary><Alt>t`. Hotkeys need a running XFCE session, so on a fresh install
 from a TTY that step is `skipped`. Rerun from a terminal inside XFCE.
+
+**Change a default app.** Set `default_apps:` in the module of the app that
+should open the files, and remove the category from the module that had it.
+The `default-apps` module applies them.
 
 **Add a script with an alias.** Drop the file into `./scripts`, for example
 `scripts/git-clean.sh`, and rerun. It is copied to `shell.scripts.target_dir`,
@@ -298,7 +309,7 @@ values under `overrides:`, and run `./setup.sh -c laptop.yaml`.
    from .utils import something   # siblings in the folder are importable
 
    class Module(infra.Module):
-       requires = ("foo",)         # skipped unless foo is in an enabled module
+       requires = ("foo",)         # skipped unless this module lists foo
 
        def apply(self):
            infra.copy_file(self.ctx, self.dir / "foo.ini", "~/.config/foo/foo.ini", backup=True)
@@ -314,7 +325,7 @@ values under `overrides:`, and run `./setup.sh -c laptop.yaml`.
 | Member                     | Purpose |
 | -------------------------- | ------- |
 | `steps` (class attr)       | Methods to run, in order; default `("apply",)`. Each is its own line in the summary, and one failing doesn't stop the others. |
-| `requires` (class attr)    | Packages every step needs. They must be listed by an enabled module and, outside dry-run, be installed. Otherwise the steps are `skipped`. |
+| `requires` (class attr)    | Packages every step needs. They must be in the module's own config.yaml and, outside dry-run, be installed. Otherwise the steps are `skipped`. |
 | `self.require(*packages)`  | The same check for a single step. |
 | `self.render(template, target)` | Writes `target` from a template in the module folder, filled with the global palette: `$base00` … `$base0F`, `$base00_hex`, `$name`, `$slug`; `$$` is a literal dollar. |
 | `self.options`             | The `options:` mapping from the module's config.yaml (`{}` if none). |
@@ -398,7 +409,7 @@ tracebacks. With `-v` the same details are printed on the console.
 | `not found in the repositories: X`                        | X is misspelled or is an AUR package. Move it to `aur:`.                                                              |
 | `modules: 'X' not found` | The global config lists a module without a `modules/X/config.yaml`. |
 | `hotkeys` or an xfconf step is `skipped` | It needs a running XFCE session. Rerun from a terminal inside XFCE. |
-| A step is `skipped: required package(s) not in config` | Add the package to the module, or enable the module that lists it. |
+| A step is `skipped: required package(s) not in the module's config.yaml` | Add the package to that module's `packages:` or `aur:`. |
 | Mouse pointer invisible (moves and clicks, not drawn) | Hardware cursor not drawn by modesetting. `software_cursor: true` in `modules/xorg` fixes it; log out/in after the run. |
 | X won't start after enabling `software_cursor` | From a TTY: `sudo rm /etc/X11/xorg.conf.d/20-swcursor.conf`, then set it to `false` (e.g. proprietary nvidia). |
 | `docker` group has no effect                              | Log out and back in. Group membership applies to new sessions.                                                        |

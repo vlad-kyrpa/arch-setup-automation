@@ -41,7 +41,7 @@ DEFAULTS: dict[str, Any] = {
 }
 
 MODULE_KEYS = {"description", "packages", "aur", "services", "user_groups", "aliases",
-               "hotkeys", "autostart", "xfconf", "options"}
+               "hotkeys", "default_apps", "autostart", "xfconf", "options"}
 SERVICE_KEYS = {"enable", "disable", "user_enable", "user_disable"}
 HOTKEY_KEYS = {"commands", "window_manager"}
 XFCONF_KEYS = {"channel", "property", "value", "type"}
@@ -67,6 +67,7 @@ class ModuleConfig:
     user_groups: list[str] = field(default_factory=list)
     aliases: dict[str, str] = field(default_factory=dict)
     hotkeys: dict[str, dict] = field(default_factory=dict)
+    default_apps: dict[str, str | dict] = field(default_factory=dict)
     autostart: dict[str, dict | bool] = field(default_factory=dict)
     xfconf: list[dict] = field(default_factory=list)
     options: dict = field(default_factory=dict)
@@ -104,6 +105,11 @@ class Config:
         """Hotkeys of all enabled modules: section -> key -> action."""
         return {section: {key: action for m in self.modules for key, action in m.hotkeys.get(section, {}).items()}
                 for section in sorted(HOTKEY_KEYS)}
+
+    @property
+    def default_apps(self) -> dict[str, str | dict]:
+        """Default apps declared by all enabled modules: category -> app."""
+        return {category: app for m in self.modules for category, app in m.default_apps.items()}
 
     def desired_packages(self) -> set[str]:
         """Every repo and AUR package named by an enabled module (not only
@@ -215,6 +221,15 @@ def _parse_hotkeys(raw, where: str) -> dict[str, dict]:
     return {section: _mapping(bindings, f"{where}.{section}") for section, bindings in raw.items()}
 
 
+def _parse_default_apps(raw, where: str) -> dict[str, str | dict]:
+    raw = _mapping(raw, where)
+    for category, app in raw.items():
+        if not isinstance(app, str) and not (isinstance(app, dict) and {"id", "name", "exec"} <= set(app)):
+            raise ConfigError(f"{where}.{category} must be a .desktop id (terminal: a command) "
+                              "or a terminal program {id: ..., name: ..., exec: ...}")
+    return raw
+
+
 def _parse_autostart(raw, where: str) -> dict[str, dict | bool]:
     raw = _mapping(raw, where)
     for name, entry in raw.items():
@@ -254,6 +269,7 @@ def _load_module(name: str, theme: dict, override) -> ModuleConfig:
         user_groups=_str_list(raw.get("user_groups"), f"{where}: user_groups"),
         aliases={str(k): str(v) for k, v in _mapping(raw.get("aliases"), f"{where}: aliases").items()},
         hotkeys=_parse_hotkeys(raw.get("hotkeys"), f"{where}: hotkeys"),
+        default_apps=_parse_default_apps(raw.get("default_apps"), f"{where}: default_apps"),
         autostart=_parse_autostart(raw.get("autostart"), f"{where}: autostart"),
         xfconf=_parse_xfconf(raw.get("xfconf"), f"{where}: xfconf"),
         options=_mapping(raw.get("options"), f"{where}: options"),
@@ -261,11 +277,12 @@ def _load_module(name: str, theme: dict, override) -> ModuleConfig:
 
 
 def _check_conflicts(modules: list[ModuleConfig]) -> None:
-    """Two modules must not claim the same alias, hotkey or autostart entry:
+    """Two modules must not claim the same alias, hotkey, default app or autostart entry:
     the winner would silently depend on module order."""
     owners: dict[tuple[str, str], str] = {}
     for m in modules:
         claims = [("alias", name) for name in m.aliases] + [("autostart entry", name) for name in m.autostart]
+        claims += [("default app", category) for category in m.default_apps]
         claims += [(f"hotkey ({section})", str(key)) for section, keys in m.hotkeys.items() for key in keys]
         for claim in claims:
             if claim in owners:

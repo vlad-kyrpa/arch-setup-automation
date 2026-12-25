@@ -3,3 +3,6 @@ packages: [nemo, nemo-fileroller, file-roller]
 hotkeys:
   commands:
     "<Super>e": nemo
+default_apps:
+  file_manager: nemo.desktop
+  archive: org.gnome.FileRoller.desktop

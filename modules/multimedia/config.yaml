@@ -7,3 +7,7 @@ packages:
   - ffmpeg
   - audacity
   - kdenlive
+default_apps:
+  video: vlc.desktop
+  audio: vlc.desktop
+  image: imv.desktop

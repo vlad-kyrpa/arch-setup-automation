@@ -39,19 +39,21 @@ modules:
   - docker
   - notes
   - shell
-  - default-apps        # last: looks up the apps installed by the modules above
+  - default-apps        # applies the `default_apps:` of all enabled modules
 
 # Shared look. Module configs use these values as ${theme.<key>}, for example
 # "${theme.font.family} ${theme.font.size}".
-# To switch themes, change the names here and the variants that
-# modules/theme/config.yaml installs. Installed themes:
+# To switch themes, change the names here. Colloid and Bibata variants are
+# downloaded and built by name (modules/theme); for any other theme add its
+# package to modules/theme/config.yaml. Installed themes:
 #   ls /usr/share/themes ~/.local/share/themes /usr/share/icons ~/.local/share/icons ~/.icons
 theme:
   palette: colloid-dark             # themes/<name>.yaml, colors for alacritty, rofi, neovim, panel
   dark: true                        # GTK4/libadwaita apps, Brave, portals and the panel prefer dark
-  gtk: Colloid-Orange-Dark          # -Compact for tighter spacing
+  # Colloid[-Accent][-Light|-Dark][-Compact]; accents: Purple Pink Red Orange Yellow Green Teal Grey
+  gtk: Colloid-Orange-Dark
   xfwm4: Colloid-Orange-Dark        # window borders
-  icons: Colloid-Orange-Dark
+  icons: Colloid-Orange-Dark        # Colloid[-Accent][-Light|-Dark]
   cursor: {name: Bibata-Modern-Classic, size: 24}
   font: {family: Noto Sans Mono, size: 10}                    # desktop, window titles, panel
   terminal_font: {family: JetBrainsMono Nerd Font, size: 11}  # alacritty, rofi

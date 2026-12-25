@@ -9,3 +9,5 @@ hotkeys:
   commands:
     "<Primary><Alt>t": alacritty       # replaces XFCE's exo-open terminal binding
     "<Super>Return": alacritty
+default_apps:
+  terminal: alacritty                  # a command, unlike the other categories
