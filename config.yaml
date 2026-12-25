@@ -1,125 +1,80 @@
-# Edit this file and rerun ./check-system.sh to apply changes.
-# Steps whose section is unchanged are skipped (use --force to rerun all).
+# Global arch-setup configuration: which modules run, and what they share.
+# Everything specific to one module lives in modules/<group>/<name>/config.yaml.
+# Edit, then rerun ./setup.sh (try --dry-run first). Reference: README.md.
 
-# Official repository packages or groups, installed with pacman.
-packages:
-  - xorg-server
-  - xfce4
-  - xfce4-goodies
-  - lightdm
-  - lightdm-gtk-greeter
-  - pipewire
-  - pipewire-pulse
-  - wireplumber
-  - pavucontrol
-  - networkmanager
-  - network-manager-applet
-  - wpa_supplicant
-  - bluez
-  - bluez-utils
-  - blueman
-  - kitty
-  - rofi
-  - base-devel
-  - git
-  - fontconfig
-  - papirus-icon-theme
-  - flameshot
-  - udisks2
-  - ntfs-3g
-  - exfatprogs
-  - dosfstools
-  - gvfs
-  - gvfs-mtp
-  - file-roller
-  - gnome-keyring
-  - seahorse
-  - redshift
-  - easyeffects
-  - btop
-  - fastfetch
-  - neovim
-  - ripgrep # Neovim: text search
-  - xclip # Neovim: system clipboard
-  - lazygit
-  - brightnessctl
-  - baobab
-  - evince
-  - mpv
-  - noto-fonts-emoji
-  - noto-fonts
-  - xdg-desktop-portal-gtk
-# AUR packages, installed with yay (yay is installed if missing).
-aur_packages:
-  - brave-bin
-  - catppuccin-gtk-theme-mocha
-services:
-  enable: [lightdm, NetworkManager, bluetooth] # systemctl enable
-  start: [NetworkManager, bluetooth] # systemctl start
-  default_target: graphical.target # systemctl set-default
-  start_display_manager: true # start LightDM at the end of a run from a TTY
-# Every .ttf in the repository is copied to ~/.local/share/fonts/<directory>.
-font:
-  repository: https://github.com/googlefonts/dm-mono.git
-  directory: DM-Mono
-kitty:
-  # Written as "key value" lines to ~/.config/kitty/arch-setup.conf, which is
-  # included from kitty.conf; the rest of kitty.conf is left alone.
-  settings:
-    font_family: DM Mono
-    font_size: "12.0"
-    window_padding_width: "10"
-    background_opacity: "1.0"
-    cursor_shape: block
-  theme: Catppuccin-Mocha # a name from `kitten themes`; needs network access
-# Repository folder -> where it is linked, so edits in the repo apply right
-# away. Anything already at the target is moved to <target>.bak-<date> first.
-links:
-  nvim-setup: ~/.config/nvim # plugins install on first nvim start
-  rofi-setup: ~/.config/rofi # Catppuccin Mocha theme
+settings:
+  update: true          # full system upgrade on every run (--no-update to skip once)
+  cleanup: true         # remove orphans / prune cache at the end (--no-cleanup to skip once)
+  aur_helper: yay       # yay or paru; bootstrapped from the AUR if missing
+  fail_fast: false      # stop at the first failed step
+  hotkeys_backend: xfce # what the modules' `hotkeys` are written to
 
-# XFCE preferred applications, written to ~/.config/xfce4/helpers.rc and used
-# by "Open Terminal Here" and other menu entries. Keys: TerminalEmulator,
-# WebBrowser, MailReader, FileManager. Each value must be the name of an XFCE
-# helper in /usr/share/xfce4/helpers (without .desktop).
-default_apps:
-  TerminalEmulator: kitty
+# Enabled modules, in the order they run. The groups are the folders in
+# ./modules, so desktop -> rofi is modules/desktop/rofi. Comment a line out to
+# disable that module with everything it brings: packages, services, hotkeys,
+# aliases, default apps, autostart entries and code.
+modules:
+  system:
+    - network
+    - bluetooth
+    - audio
+    - power
+    - webcam
+    - utilities
+    - shell
 
-# Applied only inside an XFCE session (on a fresh install, rerun after the
-# first XFCE login). Key combos use XFCE notation: <Super>, <Primary> (Ctrl),
-# <Alt>, <Shift> plus a key name, e.g. "<Primary><Alt>t" or Print. Quote combos
-# starting with "<". Removing a line here does not unset an existing shortcut:
-# remove it in Settings > Keyboard, or with
-#   xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>x" -r
-shortcuts:
-  # Key combo -> command to launch.
-  commands:
-    "<Super>space": rofi -show drun
-    "<Super>Return": kitty
-    "<Primary><Alt>t": kitty
-    "<Super>e": thunar
-    "<Super>b": brave
-    "<Super>v": xfce4-popup-clipman
-    "<Super>l": xflock4
-    Print: flameshot gui
-    "<Super>p": xfce4-display-settings --minimal
-    "<Super>i": xfce4-settings-manager
-  # Key combo -> window manager action
-  # (list them with: xfconf-query -c xfce4-keyboard-shortcuts -lv | grep xfwm4/default).
-  window_manager:
-    "<Super>Left": tile_left_key
-    "<Super>Right": tile_right_key
-    "<Super>Up": tile_up_key
-    "<Super>Down": tile_down_key
-# Other XFCE settings as [channel, property, type, value], applied only inside
-# an XFCE session. To find a setting, change it in the XFCE settings GUI and
-# look it up with: xfconf-query -c <channel> -lv  (channels: xfconf-query -l).
-# Theme and icon names must match a folder in /usr/share/themes or
-# /usr/share/icons (case-sensitive); the run stops if one is not installed.
-xfce:
-  - [xsettings, /Gtk/FontName, string, "DM Mono 10"]
-  - [xsettings, /Gtk/MonospaceFontName, string, "DM Mono 11"]
-  - [xsettings, /Net/IconThemeName, string, Papirus-Dark]
-  - [xsettings, /Net/ThemeName, string, catppuccin-mocha-mauve-standard+default]
-  - [xsettings, /Gtk/ApplicationPreferDarkTheme, bool, "true"]
-  - [xfwm4, /general/theme, string, catppuccin-mocha-mauve-standard+default]
+  desktop:
+    - xorg
+    - xfce
+    - ly
+    - desktop-integration
+    - theme
+    - panel
+    - redshift
+    - rofi
+    - default-apps        # applies the `default_apps:` of all enabled modules
+
+  apps:
+    - alacritty
+    - nemo
+    - communication
+    - multimedia
+    - easyeffects
+    - notes
+
+  development:
+    - dev-tools
+    - neovim
+    - npm
+    - claude-code
+    - docker
+
+# Shared look. Module configs use these values as ${theme.<key>}, for example
+# "${theme.font.family} ${theme.font.size}".
+# To switch themes, change the names here. Colloid and Bibata variants are
+# downloaded and built by name (modules/desktop/theme); for any other theme add its
+# package to modules/desktop/theme/config.yaml. Installed themes:
+#   ls /usr/share/themes ~/.local/share/themes /usr/share/icons ~/.local/share/icons ~/.icons
+theme:
+  palette: colloid-dark             # themes/<name>.yaml, colors for alacritty, rofi, neovim, panel
+  dark: true                        # GTK4/libadwaita apps, Brave, portals and the panel prefer dark
+  # Colloid[-Accent][-Light|-Dark][-Compact]; accents: Purple Pink Red Orange Yellow Green Teal Grey
+  gtk: Colloid-Orange-Dark
+  xfwm4: Colloid-Orange-Dark        # window borders
+  icons: Colloid-Orange-Dark        # Colloid[-Accent][-Light|-Dark]
+  cursor: {name: Bibata-Modern-Classic, size: 24}
+  font: {family: Noto Sans Mono, size: 10}                    # desktop, window titles, panel
+  terminal_font: {family: JetBrainsMono Nerd Font, size: 11}  # alacritty, rofi
+
+# Shell integration shared by all modules (aliases, PATH entries, ./scripts).
+shell:
+  rc_files: [~/.bashrc]               # each gets marked blocks: aliases file, PATH entries
+  scripts:
+    target_dir: ~/.local/share/arch-setup/scripts
+    aliases: {}                        # "<file>": "<alias>" or false; default alias = file name without extension
+
+cleanup:
+  orphans: true                        # pacman -Rns $(pacman -Qdtq)
+  cache_keep: 2                        # paccache -rk N; null disables
+  remove_unlisted: false               # true: remove explicit packages no module lists (otherwise just report)
+  keep: []                             # explicit packages to never report/remove (base system is always kept)

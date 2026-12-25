@@ -1,0 +1,6 @@
+description: browser and messengers
+packages: [telegram-desktop, discord]
+aur: [brave-bin]
+default_apps:
+  browser: brave-browser.desktop
+  pdf: brave-browser.desktop          # no separate PDF viewer installed

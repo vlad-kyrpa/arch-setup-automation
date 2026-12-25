@@ -1,0 +1,19 @@
+description: Neovim with a LazyVim config
+packages:
+  - neovim
+  - git
+  - ripgrep
+  - fd
+  - tree-sitter-cli
+aliases:
+  v: nvim
+default_apps:
+  # A terminal program: opened in whatever terminal is the default.
+  text: {id: nvim-terminal, name: Neovim, exec: nvim %F, icon: nvim}
+options:                          # all options: module.py docstring
+  # Your public LazyVim config repo. Remove or leave empty for the default LazyVim starter.
+  repository: ""                  # e.g. https://github.com/vlad-kyrpa/nvim-config
+  # track: true                   # default: keep .git, commit/push from ~/.config/nvim, pulled on each run
+  # branch: main
+  # push_url: git@github.com:vlad-kyrpa/nvim-config.git   # push over SSH, fetch over HTTPS
+  # replace_existing: true        # back up and replace a config that came from elsewhere

@@ -1,0 +1,21 @@
+description: CPU limit, brightness, screen-off and suspend per power source
+packages:
+  - xfce4-power-manager
+  - xfconf
+options:
+  # Applied at boot and on every plug/unplug. Not overclocking: 4000 MHz is
+  # the Ryzen 5 4500U's stock boost speed. Brightness is in percent.
+  # Feels slow on battery? Try max_freq_mhz: 2400.
+  enabled: true               # false removes the CPU/brightness service again
+  ac:      {boost: true,  max_freq_mhz: 4000, brightness: 100}
+  battery: {boost: false, max_freq_mhz: 1700, brightness: 10}
+# Idle timeouts in minutes, 0 = never.
+xfconf:
+  - {channel: xfce4-power-manager, property: /xfce4-power-manager/dpms-on-ac-sleep, value: 0, type: uint}
+  - {channel: xfce4-power-manager, property: /xfce4-power-manager/dpms-on-ac-off, value: 0, type: uint}
+  - {channel: xfce4-power-manager, property: /xfce4-power-manager/inactivity-on-ac, value: 0, type: uint}
+  - {channel: xfce4-power-manager, property: /xfce4-power-manager/dpms-on-battery-sleep, value: 10, type: uint}
+  - {channel: xfce4-power-manager, property: /xfce4-power-manager/dpms-on-battery-off, value: 11, type: uint}   # must be above sleep, or XFCE lowers sleep
+  - {channel: xfce4-power-manager, property: /xfce4-power-manager/inactivity-on-battery, value: 20, type: uint}
+  - {channel: xfce4-power-manager, property: /xfce4-power-manager/inactivity-sleep-mode-on-battery, value: 1, type: uint}   # 1 = suspend
+  - {channel: xfce4-screensaver, property: /saver/idle-activation/enabled, value: false}   # no idle lock

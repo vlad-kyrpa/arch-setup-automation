@@ -1,0 +1,3 @@
+description: general terminal aliases (app aliases live in the app's module)
+aliases:
+  ll: ls -lah --color=auto

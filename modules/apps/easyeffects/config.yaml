@@ -1,0 +1,9 @@
+description: system-wide audio effects
+packages:
+  - easyeffects
+  - lsp-plugins-lv2                 # Linux Studio Plugins: equalizer, compressor, limiter, ...
+  - calf                            # exciter, bass enhancer, ...
+  - zam-plugins-lv2                 # maximizer
+  - mda.lv2                         # bass loudness
+autostart:
+  easyeffects: {name: Easy Effects, exec: easyeffects --service-mode --hide-window}   # background, no window

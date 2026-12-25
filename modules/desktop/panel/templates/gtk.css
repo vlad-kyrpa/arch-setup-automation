@@ -1,0 +1,15 @@
+/* Generated from $name by arch-setup (module panel). Do not edit.
+   Loaded by GTK3 on top of the GTK theme: XFCE panel colors. */
+.xfce4-panel.background,
+.xfce4-panel {
+    background-color: $base01;
+    color: $base05;
+}
+.xfce4-panel button:hover {
+    background-color: $base02;
+}
+.xfce4-panel button:checked,
+.xfce4-panel button:active {
+    background-color: $base02;
+    box-shadow: inset 0 -2px $base09;
+}

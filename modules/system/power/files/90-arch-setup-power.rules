@@ -1,0 +1,2 @@
+# Managed by arch-setup (module power).
+ACTION=="change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains", RUN+="/usr/bin/systemctl --no-block restart arch-setup-power.service"

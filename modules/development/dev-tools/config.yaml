@@ -1,0 +1,4 @@
+description: general development tools
+packages: [git, lazygit, tmux]
+aliases:
+  lg: lazygit

@@ -1,0 +1,10 @@
+description: portals, mounts, secrets
+packages:
+  - xdg-desktop-portal
+  - xdg-desktop-portal-gtk
+  - xdg-utils
+  - gvfs
+  - gvfs-mtp
+  - udisks2
+  - upower
+  - libsecret

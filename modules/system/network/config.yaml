@@ -1,0 +1,4 @@
+description: NetworkManager and its tray applet
+packages: [networkmanager, network-manager-applet]
+services:
+  enable: [NetworkManager.service]

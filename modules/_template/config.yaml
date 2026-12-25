@@ -1,0 +1,20 @@
+# Copy this folder to modules/<group>/<name>/ and add <name> to that group under
+# `modules:` in the global config.yaml. Every key is optional; delete what you don't need.
+description: one line, shown by --list
+packages: [some-package]              # official repos (pacman), package groups allowed
+aur: []                               # AUR packages
+services:                             # unit, or {name: unit, now: true} to also start/stop it
+  enable: []
+  disable: []
+  user_enable: []
+  user_disable: []
+user_groups: []                       # unix groups the user is added to
+aliases: {}                           # terminal alias: command
+hotkeys:
+  commands: {}                        # "<Super>Return": alacritty
+  window_manager: {}                  # "<Super>q": close_window_key; null unbinds
+default_apps: {}                      # category: app.desktop, e.g. browser, video, text; terminal: command
+autostart: {}                         # id: {name: ..., exec: ...} | false (disable system entry) | true (re-enable)
+xfconf: []                            # {channel: ..., property: ..., value: ..., type: optional}
+options:                              # free-form, module.py reads it as self.options
+  font: "${theme.font.family}"        # ${theme.*} = value from the global config.yaml
