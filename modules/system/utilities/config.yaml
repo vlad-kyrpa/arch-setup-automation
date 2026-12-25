@@ -2,4 +2,5 @@ description: small command line tools
 packages:
   - 7zip
   - unzip
+  - btop                            # system monitor
   - pacman-contrib                  # checkupdates / paccache, used by update + cleanup
